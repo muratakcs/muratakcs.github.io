@@ -1,0 +1,256 @@
+<!--TITLE: DFA builder-->
+<!--DESC: Build a deterministic finite automaton, step a string through it one symbol at a time, and see the whole language it accepts.-->
+<!--NEEDS: graph,fa-->
+<div class="wrap">
+  <p class="eyebrow">Week 02 · Sipser 1.1 · Part I</p>
+  <h1>Deterministic finite automaton</h1>
+  <p class="lede">A DFA has one finger on the input and one finger on the diagram, and it may never
+  lift either. Build one below, then step a string through it and watch where the computation
+  <em>lands</em> — because landing, not stopping, is what acceptance means.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd">
+          <h4>State diagram</h4>
+          <div class="modebar">
+            <button class="btn sm on" data-mode="move">move</button>
+            <button class="btn sm" data-mode="add">+ state</button>
+            <button class="btn sm" data-mode="link">+ arrow</button>
+            <button class="btn sm" data-mode="accept">accept</button>
+            <button class="btn sm" data-mode="start">start</button>
+            <button class="btn sm" data-mode="erase">delete</button>
+            <button class="btn sm" id="tidy">tidy</button>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas class="mach" id="cv"></canvas></div>
+        <div class="legend" id="legend">Drag states to arrange them. Double-click a state to make it
+          accepting. In <b>+ arrow</b> mode click the source state, then the target.</div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Run one string</h4>
+          <div class="row">
+            <button class="btn sm" id="bReset">⏮ reset</button>
+            <button class="btn sm" id="bStep">step ▶</button>
+            <button class="btn sm pri" id="bRun">run to end</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <div class="row" style="margin-bottom:10px">
+            <input type="text" id="inp" value="1101" spellcheck="false" aria-label="Input string" style="flex:1 1 180px">
+            <span class="chip" id="stateChip">—</span>
+          </div>
+          <div class="cells" id="tape"></div>
+          <div class="verdict idle" id="verdict" style="margin-top:11px">Press <b>step</b> to move one symbol.</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>The language, up close</h4>
+          <div class="row">
+            <label class="fld" style="margin:0">length ≤</label>
+            <select id="upto" style="width:auto"><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+            <button class="btn sm" id="bEnum">list strings</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <p class="hint" style="margin-top:0">Every string over the alphabet up to that length, accepted
+            ones marked. This is the fastest way to find out whether the machine you drew is the machine you meant.</p>
+          <div id="enum" class="row" style="gap:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>Formal description</h4>
+          <select id="ex" style="width:auto;max-width:170px">
+            <option value="">examples…</option>
+            <option value="end1">ends with 1</option>
+            <option value="c101">contains 101</option>
+            <option value="even0">even number of 0s</option>
+            <option value="div3">binary ≡ 0 (mod 3)</option>
+            <option value="odd1no00">odd 1s, no 00</option>
+            <option value="noab">no "ab" over {a,b}</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="spec" rows="12" spellcheck="false" aria-label="Machine specification"></textarea>
+          <p class="hint">One transition per line: <code>q0 1 -&gt; q1</code>. Several symbols at once:
+            <code>q0 0,1 -&gt; q0</code>. Directives: <code>start:</code>, <code>accept:</code>,
+            <code>states:</code>. <code>#</code> starts a comment.</p>
+          <p class="err" id="err" hidden></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd"><h4>Is it really a DFA?</h4></div>
+        <div class="panel-bd" id="health"></div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>What this page is trying to teach</summary>
+    <div class="in">
+      <p><b>A DFA must be total.</b> The health panel complains about every missing δ(q, a) because
+      Definition 1.5 makes δ a <em>function</em> on all of <span class="m">Q × Σ</span>. Drawing only
+      the interesting arrows is the commonest way a correct idea becomes a wrong answer in an exam.</p>
+      <p><b>There is no accept-and-stop.</b> Step a string that reaches an accepting state early and
+      then leaves it: the verdict flips back. If you want <em>contains</em> rather than <em>ends
+      with</em>, the accepting state has to be a trap that loops on every symbol.</p>
+      <p><b>Say what each state means.</b> Every example here names its states after the fact they
+      record — <span class="m">r1</span> is "the prefix so far is ≡ 1 mod 3", not "the second circle".
+      Carry that habit into the exam; it earns partial credit when the diagram is wrong.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EXAMPLES = {
+ end1:"# accepts the strings that end with 1\nstart: q0\naccept: q1\nq0 0 -> q0\nq0 1 -> q1\nq1 0 -> q0\nq1 1 -> q1",
+ c101:"# contains 101 as a substring\n# each state = longest suffix so far that is a prefix of 101\nstart: e\naccept: s101\ne 0 -> e\ne 1 -> s1\ns1 0 -> s10\ns1 1 -> s1\ns10 0 -> e\ns10 1 -> s101\ns101 0,1 -> s101",
+ even0:"# an even number of 0s\nstart: ev\naccept: ev\nev 0 -> od\nev 1 -> ev\nod 0 -> ev\nod 1 -> od",
+ div3:"# read left to right as a binary numeral, divisible by 3\n# r_m = the prefix so far denotes a number = m (mod 3)\nstart: r0\naccept: r0\nr0 0 -> r0\nr0 1 -> r1\nr1 0 -> r2\nr1 1 -> r0\nr2 0 -> r1\nr2 1 -> r2",
+ odd1no00:"# midterm P1(a): an odd number of 1s and no 00\n# E/O = parity of the 1s, subscript = was the last symbol a 0?\nstart: E1\naccept: O1 O0\nE1 0 -> E0\nE1 1 -> O1\nE0 0 -> D\nE0 1 -> O1\nO1 0 -> O0\nO1 1 -> E1\nO0 0 -> D\nO0 1 -> E1\nD 0,1 -> D",
+ noab:"# strings over {a,b} with no 'ab' -- that is, b*a*\nstart: p\naccept: p q\np b -> p\np a -> q\nq a -> q\nq b -> D\nD a,b -> D"
+};
+
+var fa = null, mach = null, run = null;
+
+function refresh(keepRun){
+  var text = $('spec').value;
+  fa = parseFA(text);
+  $('err').hidden = !fa.errors.length;
+  $('err').textContent = fa.errors.join('  ');
+  mach.setModel(faToModel(fa));
+  drawHealth();
+  if(!keepRun) resetRun();
+}
+
+function drawHealth(){
+  var h = $('health'); h.textContent = '';
+  if(!fa.states.length){ h.appendChild(el('p','hint','Nothing to check yet.')); return; }
+  var probs = faCheckDFA(fa);
+  var sum = el('div','row');
+  sum.appendChild(el('span','chip', fa.states.length + ' states'));
+  sum.appendChild(el('span','chip', 'Σ = {' + fa.alphabet.join(', ') + '}'));
+  sum.appendChild(el('span','chip ac', Object.keys(fa.accepts).length + ' accepting'));
+  h.appendChild(sum);
+  var v = el('div', 'verdict ' + (probs.length ? 'bad' : 'ok'));
+  v.style.marginTop = '10px';
+  v.innerHTML = probs.length
+    ? '<b>Not a DFA yet</b> — ' + probs.length + ' problem' + (probs.length>1?'s':'') + '. It will still run, as an NFA would.'
+    : '<b>A well-formed DFA.</b> δ is total and single-valued on every state and symbol.';
+  h.appendChild(v);
+  if(probs.length){
+    var ul = el('ul'); ul.style.cssText='margin:9px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2)';
+    probs.slice(0,8).forEach(function(p){ var li=el('li'); li.textContent=p.text; ul.appendChild(li); });
+    if(probs.length>8) ul.appendChild(el('li','', '…and ' + (probs.length-8) + ' more.'));
+    h.appendChild(ul);
+  }
+}
+
+function resetRun(){
+  var w = $('inp').value.replace(/\s+/g,'');
+  run = { w:w, i:0, cur: fa.start===null ? [] : epsClosure(fa,[fa.start]) };
+  paint();
+}
+function stepRun(){
+  if(!run || run.i >= run.w.length) return;
+  var sym = run.w[run.i];
+  run.cur = faStep(fa, run.cur, sym);
+  run.i++;
+  paint();
+}
+function paint(){
+  if(!run) return;
+  setCells($('tape'), run.w, { now: run.i < run.w.length ? run.i : -1, done: run.i });
+  mach.setActive(run.cur);
+  var chip = $('stateChip');
+  chip.textContent = run.cur.length === 0 ? 'stuck (∅)'
+                   : run.cur.length === 1 ? run.cur[0] : '{' + run.cur.join(', ') + '}';
+  chip.className = 'chip ' + (run.cur.length === 0 ? 'bd' : 'lv');
+  var v = $('verdict'), done = run.i >= run.w.length;
+  var bad = run.w.split('').some(function(c){ return fa.alphabet.indexOf(c) < 0; });
+  if(bad){ v.className='verdict bad';
+    v.innerHTML='That string uses a symbol outside Σ = {' + fa.alphabet.join(', ') + '}.'; return; }
+  if(!done){ v.className='verdict idle';
+    v.innerHTML='Read ' + run.i + ' of ' + run.w.length + ' symbols. Next: <b>' + run.w[run.i] + '</b>.'; return; }
+  var ok = faAcceptsSet(fa, run.cur);
+  v.className = 'verdict ' + (ok ? 'ok' : 'bad');
+  v.innerHTML = ok ? '<b>Accepted.</b> The computation ended in an accepting state.'
+                   : (run.cur.length ? '<b>Rejected.</b> The computation ended outside the accept set.'
+                                     : '<b>Rejected.</b> The machine had nowhere to go — a DFA should never be stuck.');
+}
+
+function enumerate(){
+  var host = $('enum'); host.textContent='';
+  if(!fa.alphabet.length){ host.appendChild(el('span','hint','No alphabet yet.')); return; }
+  var n = parseInt($('upto').value,10);
+  var list = allStrings(fa.alphabet, n);
+  if(list.length > 700) list = list.slice(0,700);
+  var nAcc = 0;
+  list.forEach(function(w){
+    var ok = faAccepts(fa, w);
+    if(ok) nAcc++;
+    var c = el('span', 'chip' + (ok ? ' ac' : ''), w === '' ? 'ε' : w);
+    if(!ok) c.style.opacity = '.5';
+    host.appendChild(c);
+  });
+  var tag = el('span','chip lv', nAcc + ' of ' + list.length + ' accepted');
+  host.insertBefore(tag, host.firstChild);
+}
+
+document.addEventListener('DOMContentLoaded', function(){
+  mach = new Machine($('cv'), {
+    onAdd: function(x,y){
+      var n = nextStateName(fa, 'q');
+      $('spec').value = specSetDirective($('spec').value, 'states',
+        specGetDirective($('spec').value,'states').concat([n]));
+      refresh(true);
+      var s = mach.byId(n); if(s){ s.x = x; s.y = y; mach.draw(); }
+    },
+    onLink: function(a,b){
+      var sym = prompt('Symbol(s) on the arrow ' + a + ' → ' + b +
+                       '\n(comma-separated; write eps for an ε-move)', fa.alphabet[0] || '0');
+      if(sym === null || !sym.trim()) return;
+      $('spec').value = specAddLine($('spec').value, a + ' ' + sym.trim().replace(/\s+/g,'') + ' -> ' + b);
+      refresh(true);
+    },
+    onAccept: function(id){ $('spec').value = specToggleAccept($('spec').value, id); refresh(true); },
+    onStart:  function(id){ $('spec').value = specSetDirective($('spec').value, 'start', [id]); refresh(true); },
+    onErase:  function(id){ $('spec').value = specRemoveState($('spec').value, id); refresh(false); }
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('[data-mode]').forEach(function(o){ o.classList.remove('on'); });
+      b.classList.add('on'); mach.mode = b.dataset.mode; mach.linkFrom = null; mach.draw();
+      $('cv').style.cursor = b.dataset.mode === 'move' ? 'grab' : 'crosshair';
+    });
+  });
+  $('tidy').addEventListener('click', function(){ mach.arrange(); });
+  $('spec').addEventListener('input', function(){ refresh(false); });
+  $('inp').addEventListener('input', resetRun);
+  $('bReset').addEventListener('click', resetRun);
+  $('bStep').addEventListener('click', stepRun);
+  $('bRun').addEventListener('click', function(){ while(run && run.i < run.w.length) stepRun(); });
+  $('bEnum').addEventListener('click', enumerate);
+  $('ex').addEventListener('change', function(){
+    if(!this.value) return;
+    $('spec').value = EXAMPLES[this.value];
+    refresh(false); mach.arrange(); this.value = '';
+  });
+
+  var handed = null;
+  if(location.hash === '#handoff'){
+    try{ handed = localStorage.getItem('cse435-handoff'); localStorage.removeItem('cse435-handoff'); }catch(e){}
+  }
+  $('spec').value = handed || EXAMPLES.c101;
+  refresh(false);
+  mach.arrange();
+  enumerate();
+});
+</script>

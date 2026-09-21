@@ -1,0 +1,234 @@
+<!--TITLE: Grammar workbench-->
+<!--DESC: Write a context-free grammar, derive a string, see the parse tree, catch ambiguity, and convert to Chomsky normal form step by step.-->
+<!--NEEDS: cfg-->
+<div class="wrap">
+  <p class="eyebrow">Week 04 · Sipser 2.1 · Part II</p>
+  <h1>Grammars generate</h1>
+  <p class="lede">A machine reads a string and answers. A grammar does the opposite: it
+  <em>produces</em> strings, and the record of how it produced one is a parse tree. Ambiguity is a
+  property of the grammar, never of the language — and you can see the two trees below.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Derive a string</h4>
+          <div class="row">
+            <input type="text" id="w" value="aabb" spellcheck="false" aria-label="String to derive" style="width:140px">
+            <button class="btn sm pri" id="bDerive">derive</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <div class="verdict idle" id="dres">Type a string and press derive.</div>
+          <div id="treeBox" hidden style="margin-top:12px">
+            <div class="row" style="margin-bottom:8px">
+              <button class="btn sm on" id="t0">parse tree 1</button>
+              <button class="btn sm" id="t1" hidden>parse tree 2</button>
+              <span class="chip bd" id="ambChip" hidden>ambiguous on this string</span>
+            </div>
+            <div class="tblwrap"><svg id="tree" width="600" height="260" role="img" aria-label="Parse tree"></svg></div>
+            <label class="fld" style="margin-top:12px">leftmost derivation</label>
+            <div class="m" id="steps" style="font-size:13px;line-height:1.9;color:var(--ink-2);word-break:break-all"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Chomsky normal form — Theorem 2.9</h4>
+          <div class="row"><button class="btn sm pri" id="bCNF">convert</button>
+          <button class="btn sm" id="bCNFclear">clear</button></div>
+        </div>
+        <div class="panel-bd" id="cnf">
+          <p class="hint" style="margin-top:0">The four steps in order. Doing them out of order is the
+            classic way to get a grammar that is nearly in CNF and not quite.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>The grammar</h4>
+          <select id="ex" style="width:auto;max-width:160px">
+            <option value="">examples…</option>
+            <option value="anbn">aⁿbⁿ</option>
+            <option value="amb">the ambiguous E grammar</option>
+            <option value="unamb">…fixed with precedence</option>
+            <option value="pal">palindromes</option>
+            <option value="mid">midterm P4: k ≥ m+n</option>
+            <option value="bal">balanced brackets</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="g" rows="8" spellcheck="false" aria-label="Grammar"></textarea>
+          <p class="hint">One variable per line: <code>S -&gt; a S b | eps</code>. A symbol is a
+            <b>variable</b> exactly when it appears on some left-hand side. Use spaces in a right-hand
+            side if your symbols are longer than one character.</p>
+          <p class="err" id="err" hidden></p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Reading it back</h4></div>
+        <div class="panel-bd" id="summary"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Some strings it generates</h4>
+          <button class="btn sm" id="bSample">sample again</button></div>
+        <div class="panel-bd"><div class="row" id="samples" style="gap:5px"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>Ambiguity, and what it is a property of</summary>
+    <div class="in">
+      <p>Load <b>the ambiguous E grammar</b> and derive <span class="m">a+a*a</span>. Two parse trees
+      appear, and they disagree about what the expression <em>means</em> — one multiplies first, the
+      other adds first. Now load <b>…fixed with precedence</b> and derive the same string: one tree,
+      and it is the right one.</p>
+      <p>That is the whole point. Both grammars generate exactly the same language; only one of them
+      is ambiguous. A <em>language</em> is called inherently ambiguous when no unambiguous grammar for
+      it exists, which is a much rarer and much stronger claim.</p>
+      <p>The search here is bounded, so on a long string with a wildly branching grammar it may stop
+      before finding every derivation. It will say so when it does.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EX = {
+ anbn:"S -> a S b | eps",
+ amb:"E -> E+E | E*E | (E) | a",
+ unamb:"E -> E + T | T\nT -> T * F | F\nF -> ( E ) | a",
+ pal:"S -> 0 S 0 | 1 S 1 | 0 | 1 | eps",
+ mid:"# midterm P4(a): { a^k b^m c^n | k >= m+n }\n# S pairs each c with an a, T pairs each b with an a, U is the surplus\nS -> a S c | T\nT -> a T b | U\nU -> a U | eps",
+ bal:"S -> ( S ) | S S | eps"
+};
+var g=null, parses=[], which=0;
+
+function refresh(){
+  g = parseCFG($('g').value);
+  $('err').hidden = !g.errors.length;
+  $('err').textContent = g.errors.join('  ');
+  var s = $('summary'); s.textContent='';
+  if(!g.vars.length) return;
+  var r = el('div','row');
+  r.appendChild(el('span','chip','start = '+g.start));
+  r.appendChild(el('span','chip','V = {'+g.vars.join(', ')+'}'));
+  r.appendChild(el('span','chip','Σ = {'+g.terminals.join(', ')+'}'));
+  r.appendChild(el('span','chip', g.rules.length+' rules'));
+  s.appendChild(r);
+  var pre = el('pre'); pre.className='m';
+  pre.style.cssText='margin:10px 0 0;font-size:13px;line-height:1.7;white-space:pre-wrap;color:var(--ink-2)';
+  pre.textContent = showRules(g);
+  s.appendChild(pre);
+  sample();
+  $('treeBox').hidden = true;
+  $('dres').className='verdict idle'; $('dres').textContent='Press derive.';
+}
+function sample(){
+  var host=$('samples'); host.textContent='';
+  if(!g || !g.vars.length) return;
+  var out = sampleStrings(g, 14, 10);
+  if(!out.length){ host.appendChild(el('span','hint','No terminal strings found — is every variable reachable and productive?')); return; }
+  out.forEach(function(w){
+    var c = el('span','chip ac', w===''?'ε':w);
+    c.style.cursor='pointer'; c.title='derive this one';
+    c.addEventListener('click', function(){ $('w').value=w; doDerive(); });
+    host.appendChild(c);
+  });
+}
+function doDerive(){
+  var w = $('w').value.replace(/\s+/g,'');
+  var d = derive(g, w, 2, 60000);
+  parses = d.parses; which = 0;
+  var v = $('dres');
+  if(!parses.length){
+    v.className='verdict bad';
+    v.innerHTML = '<b>Not generated</b> — no leftmost derivation of “'+(w||'ε')+'” was found'
+      + (d.exhausted ? ' (the search finished, so the string really is outside L(G)).'
+                     : ' within the search budget, so treat this as "probably not".');
+    $('treeBox').hidden = true; return;
+  }
+  v.className='verdict ok';
+  v.innerHTML = '<b>Generated.</b> Found ' + (parses.length>1 ? 'two different leftmost derivations'
+    : 'one leftmost derivation') + ' in ' + d.steps + ' expansions.';
+  $('t1').hidden = parses.length < 2;
+  $('ambChip').hidden = parses.length < 2;
+  $('treeBox').hidden = false;
+  drawTree();
+}
+function drawTree(){
+  $('t0').classList.toggle('on', which===0);
+  $('t1').classList.toggle('on', which===1);
+  var rp = replay(g, parses[which]);
+  var svg = $('tree');
+  while(svg.firstChild) svg.removeChild(svg.firstChild);
+  var NS='http://www.w3.org/2000/svg';
+  var leafX = 0, depth = 0;
+  (function place(n,d){
+    depth = Math.max(depth,d);
+    if(!n.kids || !n.kids.length){ n.x = leafX; leafX += 1; n.y = d; return; }
+    n.kids.forEach(function(k){ place(k,d+1); });
+    n.x = (n.kids[0].x + n.kids[n.kids.length-1].x)/2; n.y = d;
+  })(rp.tree,0);
+  var stepX = Math.max(34, Math.min(70, 560/Math.max(1,leafX)));
+  var W = Math.max(240, leafX*stepX + 40), H = (depth+1)*54 + 30;
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  var ink=css('--ink'), ink2=css('--ink-2'), ac=css('--accent');
+  (function draw(n){
+    var px = 20 + n.x*stepX, py = 22 + n.y*54;
+    (n.kids||[]).forEach(function(k){
+      var kx = 20 + k.x*stepX, ky = 22 + k.y*54;
+      var L=document.createElementNS(NS,'line');
+      L.setAttribute('x1',px); L.setAttribute('y1',py+9);
+      L.setAttribute('x2',kx); L.setAttribute('y2',ky-11);
+      L.setAttribute('stroke',ink2); L.setAttribute('stroke-width','1.2'); svg.appendChild(L);
+      draw(k);
+    });
+    var t=document.createElementNS(NS,'text');
+    t.setAttribute('x',px); t.setAttribute('y',py+4);
+    t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-family', css('--mono')||'monospace');
+    t.setAttribute('font-size','13');
+    var leaf = !n.kids || !n.kids.length;
+    t.setAttribute('font-weight', leaf ? '600' : '400');
+    t.setAttribute('fill', leaf ? ac : ink);
+    t.textContent = (leaf && n.kids) ? 'ε' : n.sym;
+    svg.appendChild(t);
+  })(rp.tree);
+  $('steps').innerHTML = rp.forms.map(function(f,i){
+    var s = f.join('') || 'ε';
+    return (i? '<span style="color:var(--ink-3)"> ⇒ </span>' : '') + s;
+  }).join('');
+}
+function showCNF(){
+  var host=$('cnf'); host.textContent='';
+  if(!g || !g.vars.length) return;
+  var steps = toCNF(g);
+  steps.forEach(function(s,i){
+    var h = el('h3','', s.title); h.style.margin = (i?'18px':'0')+' 0 2px';
+    host.appendChild(h);
+    var p = el('p','hint', s.why); p.style.margin='0 0 6px'; host.appendChild(p);
+    var pre = el('pre'); pre.className='m';
+    pre.style.cssText='margin:0;padding:9px 11px;background:var(--surface-2);border-radius:3px;'
+      + 'font-size:12.5px;line-height:1.65;white-space:pre-wrap;overflow-x:auto';
+    pre.textContent = showRules(s.g);
+    host.appendChild(pre);
+  });
+}
+document.addEventListener('DOMContentLoaded', function(){
+  $('g').addEventListener('input', refresh);
+  $('bDerive').addEventListener('click', doDerive);
+  $('w').addEventListener('keydown', function(e){ if(e.key==='Enter') doDerive(); });
+  $('t0').addEventListener('click', function(){ which=0; drawTree(); });
+  $('t1').addEventListener('click', function(){ which=1; drawTree(); });
+  $('bSample').addEventListener('click', sample);
+  $('bCNF').addEventListener('click', showCNF);
+  $('bCNFclear').addEventListener('click', function(){
+    $('cnf').innerHTML='<p class="hint" style="margin-top:0">The four steps in order. Doing them out of '
+      + 'order is the classic way to get a grammar that is nearly in CNF and not quite.</p>'; });
+  $('ex').addEventListener('change', function(){ if(!this.value) return;
+    $('g').value = EX[this.value]; this.value=''; refresh(); });
+  $('g').value = EX.anbn; refresh();
+});
+</script>

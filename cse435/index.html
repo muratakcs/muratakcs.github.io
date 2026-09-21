@@ -1,1 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>CSE 435 Automata Lab</title></head><body>
+<nav class="nav"><a class="nav-brand" href="index.html">CSE&nbsp;435 <span>lab</span></a><div class="nav-links"><a href="index.html" class="on">Home</a><a href="dfa.html">DFA</a><a href="nfa.html">NFA</a><a href="regex.html">Regex</a><a href="pumping.html">Pumping</a><a href="cfg.html">CFG</a><a href="pda.html">PDA</a><a href="tm.html">Turing</a><a href="complexity.html">P vs NP</a></div><button class="theme-btn" id="themeBtn" type="button">theme</button></nav>
+<style>
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-top:18px}
+.act{background:var(--surface);border:1px solid var(--rule);border-radius:5px;padding:14px;position:relative}
+.act .no{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--accent)}
+.act .mc{font-family:var(--serif);font-size:18px;font-weight:600;margin:4px 0 6px}
+.act .ds{font-size:13px;color:var(--ink-2);margin:0}
+.act .kill{font-family:var(--mono);font-size:12px;color:var(--bad);margin-top:8px;display:block}
+table.wk{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:10px}
+table.wk td,table.wk th{border-bottom:1px solid var(--rule);padding:7px 9px;text-align:left;vertical-align:top}
+table.wk th{font-family:var(--mono);font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:400;border-bottom:1px solid var(--rule-2)}
+table.wk td.d{font-family:var(--mono);font-size:12px;color:var(--ink-3);white-space:nowrap}
+table.wk tr.exam td{background:var(--surface-2);font-weight:600}
+table.wk a{text-decoration:none;font-weight:500}
+table.wk a:hover{text-decoration:underline}
+</style>
+<div class="wrap">
+  <p class="eyebrow">Akdeniz University · Department of Computer Engineering · Fall 2026</p>
+  <h1>CSE 435 — Formal Languages and Automata</h1>
+  <p class="lede">Every other course in this degree teaches you to build things. This one tells you
+  what <em>cannot</em> be built, and why. Four machines, four impossibility theorems — and on these
+  pages you can build every one of the machines and break it yourself.</p>
 
+  <div class="acts">
+    <div class="act"><span class="no">PART I</span>
+      <div class="mc">Finite automata</div>
+      <p class="ds">A fixed number of states and one pass over the input. No memory at all.</p>
+      <span class="kill">defeated by 0ⁿ1ⁿ</span></div>
+    <div class="act"><span class="no">PART II</span>
+      <div class="mc">Pushdown automata</div>
+      <p class="ds">One stack, which you cannot read without popping. Enough for nesting, not for counting three things.</p>
+      <span class="kill">defeated by aⁿbⁿcⁿ</span></div>
+    <div class="act"><span class="no">PART III</span>
+      <div class="mc">Turing machines</div>
+      <p class="ds">Unbounded tape, unrestricted movement. Nothing is missing — and that is exactly the problem.</p>
+      <span class="kill">defeated by A<sub>TM</sub></span></div>
+    <div class="act"><span class="no">PART IV</span>
+      <div class="mc">Polynomial time</div>
+      <p class="ds">A Turing machine with a clock. Checking a solution is easy; finding one may not be.</p>
+      <span class="kill">defeated (probably) by SAT</span></div>
+  </div>
+
+  <h2>The tools</h2>
+  <p>Each page is a single self-contained HTML file. Nothing is installed, nothing is uploaded, and
+  everything runs in your browser — so they work on the lab machines, on your phone, and offline.</p>
+
+  <div class="cards">
+    <a class="card" href="dfa.html"><span class="k">week 02 · Sipser 1.1</span>
+      <div class="t">DFA builder</div>
+      <p class="d">Draw a machine, step a string through it, and list every string it accepts up to a
+      given length. It tells you when your δ is not total.</p></a>
+    <a class="card" href="nfa.html"><span class="k">week 02 · Sipser 1.2</span>
+      <div class="t">NFA builder</div>
+      <p class="d">ε-moves, the active <em>set</em> of states, and the subset construction revealed one
+      row at a time — then sent straight to the DFA builder.</p></a>
+    <a class="card" href="regex.html"><span class="k">week 02 · Sipser 1.3</span>
+      <div class="t">Regex → NFA → DFA</div>
+      <p class="d">Thompson's construction and the subset construction, chained. Also why the "regex"
+      in your favourite language is not a regular expression.</p></a>
+    <a class="card" href="pumping.html"><span class="k">weeks 03, 05–06 · Sipser 1.4, 2.3</span>
+      <div class="t">The pumping duel</div>
+      <p class="d">Both pumping lemmas as a game against an adversary that always plays its best
+      division. Win, and it writes your proof out for you.</p></a>
+    <a class="card" href="cfg.html"><span class="k">week 04 · Sipser 2.1</span>
+      <div class="t">Grammar workbench</div>
+      <p class="d">Derivations, parse trees, live ambiguity detection, and Chomsky normal form done in
+      its four steps.</p></a>
+    <a class="card" href="pda.html"><span class="k">week 04 · Sipser 2.2</span>
+      <div class="t">PDA builder</div>
+      <p class="d">Every nondeterministic branch searched, the accepting computation stepped through,
+      and the stack drawn as it grows.</p></a>
+    <a class="card" href="tm.html"><span class="k">week 07 · Sipser 3.1</span>
+      <div class="t">Turing machine lab</div>
+      <p class="d">Tape, head, configurations. Deciders for 0ⁿ1ⁿ and 0^(2ⁿ), a busy beaver, and one
+      machine that never stops.</p></a>
+    <a class="card" href="complexity.html"><span class="k">weeks 12–14 · Sipser 7.2–7.5</span>
+      <div class="t">Search versus checking</div>
+      <p class="d">Verify an assignment instantly, then watch brute force double with every variable.
+      Then see 3SAT turn into CLIQUE.</p></a>
+  </div>
+
+  <h2>Where each tool belongs</h2>
+  <p>The schedule is the one in your syllabus. Bring the printed handout to the lecture; open the
+  tool afterwards and rebuild what we did on the board without looking at it.</p>
+
+  <table class="wk">
+    <tr><th>wk</th><th>date</th><th>subject</th><th>Sipser</th><th>tool</th></tr>
+    <tr><td class="d">01</td><td class="d">Sep 19</td><td>Preliminaries</td><td class="d">0</td><td>—</td></tr>
+    <tr><td class="d">02</td><td class="d">Sep 26</td><td>Regular languages</td><td class="d">1.1–1.3</td>
+        <td><a href="dfa.html">DFA</a> · <a href="nfa.html">NFA</a> · <a href="regex.html">regex</a></td></tr>
+    <tr><td class="d">03</td><td class="d">Oct 03</td><td>Pumping lemma for RL</td><td class="d">1.4</td>
+        <td><a href="pumping.html">the duel</a></td></tr>
+    <tr><td class="d">04</td><td class="d">Oct 10</td><td>CFGs and PDAs</td><td class="d">2.1–2.2</td>
+        <td><a href="cfg.html">grammars</a> · <a href="pda.html">PDA</a></td></tr>
+    <tr><td class="d">05</td><td class="d">Oct 17</td><td>Pumping lemma for CFL</td><td class="d">2.3</td>
+        <td><a href="pumping.html">the duel, CF mode</a></td></tr>
+    <tr><td class="d">06</td><td class="d">Oct 24</td><td>Pumping lemma for CFL</td><td class="d">2.3</td>
+        <td><a href="pumping.html">the duel, CF mode</a></td></tr>
+    <tr><td class="d">07</td><td class="d">Oct 31</td><td>Turing machines</td><td class="d">3</td>
+        <td><a href="tm.html">TM lab</a></td></tr>
+    <tr><td class="d">08</td><td class="d">Nov 07</td><td>Midterm week, no classes</td><td class="d">—</td><td>—</td></tr>
+    <tr><td class="d">09</td><td class="d">Nov 14</td><td>Decidability</td><td class="d">4</td>
+        <td><a href="tm.html">TM lab</a></td></tr>
+    <tr><td class="d">10</td><td class="d">Nov 21</td><td>Reducibility</td><td class="d">5, 6.3</td><td>—</td></tr>
+    <tr class="exam"><td class="d">11</td><td class="d">Nov 28</td><td>Midterm</td><td class="d">from Part 2</td><td>—</td></tr>
+    <tr><td class="d">12</td><td class="d">Dec 05</td><td>Complexity</td><td class="d">7.1</td>
+        <td><a href="complexity.html">search vs checking</a></td></tr>
+    <tr><td class="d">13</td><td class="d">Dec 12</td><td>P, NP and P vs NP</td><td class="d">7.2–7.3</td>
+        <td><a href="complexity.html">search vs checking</a></td></tr>
+    <tr><td class="d">14</td><td class="d">Dec 19</td><td>NP-completeness</td><td class="d">7.4</td>
+        <td><a href="complexity.html">the reduction</a></td></tr>
+  </table>
+
+  <h2>How to use these before an exam</h2>
+  <p>Do not read them. Rebuild them. Close the page, draw the machine on paper, then come back and
+  check it against the tool — the DFA page will tell you if your δ is not total, the PDA page will
+  find an accepting computation you did not know was there, and the grammar page will show you the
+  second parse tree you did not think existed.</p>
+  <p>Every builder takes the same kind of formal spec the exam asks you to write. That is deliberate:
+  if you can type it here, you can write it in the room.</p>
+
+  <details class="more">
+    <summary>Notes for whoever is hosting this</summary>
+    <div class="in">
+      <p>Nine plain <span class="m">.html</span> files, no build step, no dependencies and no
+      server-side anything. Drop the folder on any web server, open
+      <span class="m">index.html</span> from a USB stick, or attach a single page to a Teams message
+      and it still works — every page carries its own CSS and JavaScript.</p>
+      <p>The only network request any page makes is to Google Fonts. Block it, or be offline, and the
+      pages fall back to system fonts and behave identically.</p>
+      <p>Nothing is collected. The only thing written to the browser is your light/dark preference and,
+      on the NFA page, a one-shot handoff of a generated machine to the DFA page.</p>
+    </div>
+  </details>
+</div>
+</body></html>

@@ -1,0 +1,682 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Grammar workbench · CSE 435</title><meta name="description" content="Write a context-free grammar, derive a string, see the parse tree, catch ambiguity, and convert to Chomsky normal form step by step."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Spectral:wght@500;600&display=swap"><style>/* ============ CSE 435 lab — design tokens ============ */
+:root{
+  --bg:#F4F7F6; --surface:#FFFFFF; --surface-2:#EAF0EE; --surface-3:#DCE5E2;
+  --ink:#0F1A18; --ink-2:#465752; --ink-3:#74857F;
+  --rule:#D1DBD7; --rule-2:#B5C3BE;
+  --accent:#0E6A55; --accent-ink:#FFFFFF; --accent-soft:#D7E9E3;
+  --live:#B25A02; --live-soft:#F8E7D3;          /* the "current / active" colour */
+  --ok:#0E6A55; --ok-soft:#D7E9E3;
+  --bad:#A3382A; --bad-soft:#F6E2DE;
+  --x:#35618F; --x-soft:#E0EAF4;
+  --y:#B25A02; --y-soft:#F8E7D3;
+  --z:#75478E; --z-soft:#EFE3F4;
+  --shadow:0 1px 2px rgba(15,26,24,.05), 0 10px 28px -20px rgba(15,26,24,.45);
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:Spectral,Georgia,"Times New Roman",serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+    --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+    --rule:#243430; --rule-2:#33463F;
+    --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+    --live:#F0A551; --live-soft:#33240F;
+    --ok:#4FC9AC; --ok-soft:#12302A;
+    --bad:#EC8871; --bad-soft:#331A15;
+    --x:#8DB4E4; --x-soft:#182836;
+    --y:#F0A551; --y-soft:#33240F;
+    --z:#C49CDB; --z-soft:#291E34;
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+  --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+  --rule:#243430; --rule-2:#33463F;
+  --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+  --live:#F0A551; --live-soft:#33240F;
+  --ok:#4FC9AC; --ok-soft:#12302A;
+  --bad:#EC8871; --bad-soft:#331A15;
+  --x:#8DB4E4; --x-soft:#182836;
+  --y:#F0A551; --y-soft:#33240F;
+  --z:#C49CDB; --z-soft:#291E34;
+  --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
+
+/* ---------- nav ---------- */
+.nav{
+  position:sticky; top:0; z-index:50; background:var(--surface); border-bottom:1px solid var(--rule);
+  display:flex; align-items:center; gap:14px; padding:0 18px; flex-wrap:wrap;
+}
+.nav-brand{
+  font-family:var(--mono); font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--ink); text-decoration:none; padding:12px 0; font-weight:600; white-space:nowrap;
+}
+.nav-brand span{color:var(--accent)}
+.nav-links{display:flex; gap:2px; flex-wrap:wrap; flex:1; min-width:0}
+.nav-links a{
+  font-size:13px; color:var(--ink-2); text-decoration:none; padding:11px 9px; border-bottom:2px solid transparent;
+}
+.nav-links a:hover{color:var(--ink)}
+.nav-links a.on{color:var(--accent); border-bottom-color:var(--accent); font-weight:600}
+.theme-btn{
+  background:none; border:1px solid var(--rule); color:var(--ink-2); border-radius:3px;
+  font-family:var(--mono); font-size:11px; padding:4px 9px; cursor:pointer; white-space:nowrap;
+}
+.theme-btn:hover{color:var(--ink); border-color:var(--rule-2)}
+
+/* ---------- page shell ---------- */
+.wrap{max-width:1080px; margin:0 auto; padding-inline:18px; padding-block:26px 64px}
+.wrap.narrow{max-width:760px}
+.eyebrow{
+  font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--ink-3); margin:0 0 8px;
+}
+h1{font-family:var(--serif); font-weight:600; font-size:clamp(28px,5.5vw,40px); line-height:1.08;
+   letter-spacing:-.015em; margin:0; text-wrap:balance}
+h2{font-family:var(--serif); font-weight:600; font-size:22px; margin:34px 0 10px; letter-spacing:-.01em}
+h3{font-size:15px; margin:22px 0 6px; font-weight:600}
+p{margin:10px 0; max-width:68ch}
+.lede{color:var(--ink-2); font-size:16px; border-left:2px solid var(--accent); padding-left:14px; margin-top:12px}
+code,kbd{font-family:var(--mono); font-size:.9em; background:var(--surface-2); padding:1px 5px; border-radius:3px}
+.m{font-family:var(--mono)}
+
+/* ---------- panels ---------- */
+.panel{background:var(--surface); border:1px solid var(--rule); border-radius:5px; box-shadow:var(--shadow)}
+.panel-hd{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:9px 13px; border-bottom:1px solid var(--rule); background:var(--surface-2);
+  border-radius:5px 5px 0 0;
+}
+.panel-hd h4{margin:0; font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3); font-weight:400}
+.panel-bd{padding:13px}
+.lab{display:grid; grid-template-columns:1fr 340px; gap:16px; align-items:start; margin-top:18px}
+@media (max-width:900px){ .lab{grid-template-columns:1fr} }
+.side{display:flex; flex-direction:column; gap:16px}
+
+/* ---------- controls ---------- */
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.btn{
+  font-family:var(--sans); font-size:13px; font-weight:500; background:var(--surface-2); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:6px 11px; cursor:pointer;
+  transition:background .1s,border-color .1s;
+}
+.btn:hover:not(:disabled){background:var(--surface-3)}
+.btn.pri{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn.pri:hover:not(:disabled){filter:brightness(1.1)}
+.btn.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn:disabled{opacity:.42; cursor:not-allowed}
+.btn.sm{font-size:12px; padding:4px 8px}
+input[type=text],textarea,select{
+  font-family:var(--mono); font-size:13px; background:var(--bg); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:7px 9px; width:100%;
+}
+textarea{line-height:1.5; resize:vertical}
+input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent)}
+label.fld{display:block; font-family:var(--mono); font-size:10.5px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--ink-3); margin:0 0 4px}
+.hint{font-size:12px; color:var(--ink-3); margin:6px 0 0}
+.err{font-size:12.5px; color:var(--bad); font-weight:500; margin:6px 0 0; font-family:var(--mono)}
+
+/* ---------- tape / string cells ---------- */
+.cells{display:flex; flex-wrap:wrap; gap:3px; align-items:center}
+.cell{
+  font-family:var(--mono); font-size:15px; font-weight:600; min-width:23px; height:29px; padding:0 3px;
+  display:flex; align-items:center; justify-content:center; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); border-bottom:3px solid transparent;
+}
+.cell.done{opacity:.45}
+.cell.now{background:var(--live-soft); color:var(--live); border-bottom-color:var(--live)}
+.cell.sx{background:var(--x-soft); color:var(--x); border-bottom-color:var(--x)}
+.cell.sy{background:var(--y-soft); color:var(--y); border-bottom-color:var(--y)}
+.cell.sz{background:var(--z-soft); color:var(--z); border-bottom-color:var(--z)}
+.cell.gap{margin-left:8px}
+
+/* ---------- verdict ---------- */
+.verdict{border:1px solid; border-radius:4px; padding:10px 13px; font-size:14px}
+.verdict.ok{background:var(--ok-soft); border-color:var(--ok); color:var(--ok)}
+.verdict.bad{background:var(--bad-soft); border-color:var(--bad); color:var(--bad)}
+.verdict.idle{background:var(--surface-2); border-color:var(--rule-2); color:var(--ink-2)}
+.verdict b{color:inherit}
+
+/* ---------- chips / tables ---------- */
+.chip{font-family:var(--mono); font-size:12px; padding:3px 8px; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); white-space:nowrap; display:inline-block}
+.chip.ac{background:var(--accent-soft); color:var(--accent)}
+.chip.lv{background:var(--live-soft); color:var(--live)}
+.chip.bd{background:var(--bad-soft); color:var(--bad)}
+.tblwrap{overflow-x:auto}
+table.t{border-collapse:collapse; font-family:var(--mono); font-size:12.5px; width:100%}
+table.t th,table.t td{border:1px solid var(--rule); padding:5px 9px; text-align:left; white-space:nowrap}
+table.t th{background:var(--surface-2); color:var(--ink-3); font-weight:600; font-size:11px;
+  letter-spacing:.08em; text-transform:uppercase}
+table.t tr.hl td{background:var(--live-soft)}
+table.t td.acc{color:var(--accent); font-weight:600}
+
+/* ---------- canvas ---------- */
+.canvas-wrap{position:relative; background:var(--bg); border-radius:0 0 5px 5px; overflow:hidden}
+canvas.mach{display:block; width:100%; height:420px; touch-action:none; cursor:crosshair}
+.modebar{display:flex; gap:4px; flex-wrap:wrap}
+.legend{font-size:12px; color:var(--ink-3); padding:8px 13px; border-top:1px solid var(--rule)}
+
+/* ---------- cards on the hub ---------- */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; margin-top:16px}
+.card{
+  display:block; text-decoration:none; color:inherit; background:var(--surface);
+  border:1px solid var(--rule); border-radius:5px; padding:15px; transition:border-color .12s, transform .12s;
+}
+.card:hover{border-color:var(--accent); transform:translateY(-1px)}
+.card .k{font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent)}
+.card .t{font-family:var(--serif); font-size:19px; font-weight:600; margin:5px 0 4px}
+.card .d{font-size:13.5px; color:var(--ink-2); margin:0}
+
+details.more{border-top:1px solid var(--rule); margin-top:26px; padding-top:14px}
+details.more summary{cursor:pointer; font-family:var(--mono); font-size:11px; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--ink-3); list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸ "; color:var(--accent)}
+details.more[open] summary::before{content:"▾ "}
+details.more .in{padding-top:10px; color:var(--ink-2); font-size:14px; max-width:68ch}
+
+@media (prefers-reduced-motion:reduce){ *{transition:none !important; animation:none !important} }
+</style><script>/* ---------- theme ---------- */
+(function(){
+  var KEY='cse435-theme';
+  function apply(t){ if(t) document.documentElement.setAttribute('data-theme',t);
+                     else document.documentElement.removeAttribute('data-theme'); }
+  try{ var saved=localStorage.getItem(KEY); if(saved) apply(saved); }catch(e){}
+  window.cycleTheme=function(){
+    var cur=document.documentElement.getAttribute('data-theme');
+    var next = cur==='dark' ? 'light' : (cur==='light' ? null : 'dark');
+    apply(next);
+    try{ next?localStorage.setItem(KEY,next):localStorage.removeItem(KEY); }catch(e){}
+    var b=document.getElementById('themeBtn');
+    if(b) b.textContent = next===null ? 'theme: auto' : 'theme: '+next;
+    window.dispatchEvent(new Event('themechange'));
+  };
+  document.addEventListener('DOMContentLoaded',function(){
+    var b=document.getElementById('themeBtn');
+    if(b){ var cur=document.documentElement.getAttribute('data-theme');
+           b.textContent = cur ? 'theme: '+cur : 'theme: auto';
+           b.addEventListener('click',window.cycleTheme); }
+  });
+})();
+/* ---------- tiny helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls;
+  if(txt!==undefined)e.textContent=txt; return e; }
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function setCells(host,str,opts){
+  opts=opts||{}; host.textContent='';
+  if(!str.length){ var e=el('span','chip','ε (empty string)'); host.appendChild(e); return; }
+  for(var i=0;i<str.length;i++){
+    var c=el('span','cell',str[i]);
+    if(opts.now===i) c.className='cell now';
+    else if(opts.done!==undefined && i<opts.done) c.className='cell done';
+    if(opts.classes && opts.classes[i]) c.className='cell '+opts.classes[i];
+    host.appendChild(c);
+  }
+}
+/* =========================================================================
+   Context-free grammars: parsing the grammar text, leftmost-derivation
+   search (which also exposes ambiguity), parse trees, Chomsky normal form.
+   Grammar syntax, one rule per line:
+        S -> a S b | eps
+        S -> A B
+   A symbol is a VARIABLE exactly when it appears on some left-hand side.
+   A right-hand side with spaces is split on spaces; without spaces it is
+   split into single characters (so "aSb" means a, S, b).
+   ========================================================================= */
+function parseCFG(text){
+  var g = { start:null, vars:[], rules:[], byVar:{}, terminals:[], errors:[] };
+  var raw = [];
+  String(text).split('\n').forEach(function(line, li){
+    var s = line.replace(/#.*$/,'').trim();
+    if(!s) return;
+    var m = /^([^\s\->]+)\s*(?:->|→|::=)\s*(.*)$/.exec(s);
+    if(!m){ g.errors.push('Line '+(li+1)+': expected "A -> ...", got "'+s+'".'); return; }
+    raw.push({ lhs:m[1], rhs:m[2], li:li });
+  });
+  raw.forEach(function(r){ if(g.vars.indexOf(r.lhs) < 0) g.vars.push(r.lhs); });
+  if(!g.vars.length){ g.errors.push('No rules yet.'); return g; }
+  g.start = g.vars[0];
+  raw.forEach(function(r){
+    r.rhs.split('|').forEach(function(alt){
+      alt = alt.trim();
+      var syms;
+      if(alt === '' || alt === 'eps' || alt === 'ε' || alt === '_') syms = [];
+      else if(/\s/.test(alt)) syms = alt.split(/\s+/).filter(Boolean);
+      else syms = alt.split('');
+      syms = syms.filter(function(x){ return x !== 'ε'; });
+      g.rules.push({ lhs:r.lhs, rhs:syms });
+    });
+  });
+  g.rules.forEach(function(r){
+    (g.byVar[r.lhs] = g.byVar[r.lhs] || []).push(r);
+    r.rhs.forEach(function(s){
+      if(g.vars.indexOf(s) < 0 && g.terminals.indexOf(s) < 0) g.terminals.push(s);
+    });
+  });
+  g.terminals.sort();
+  return g;
+}
+function isVar(g,s){ return g.vars.indexOf(s) >= 0; }
+function showRules(g){
+  return g.vars.map(function(v){
+    var alts = (g.byVar[v]||[]).map(function(r){ return r.rhs.length ? r.rhs.join(' ') : 'ε'; });
+    return v + ' → ' + (alts.length ? alts.join(' | ') : '(no rules)');
+  }).join('\n');
+}
+/* ---- bounded search over LEFTMOST derivations of w ---- */
+function derive(g, w, wantParses, budget){
+  wantParses = wantParses || 1; budget = budget || 60000;
+  var target = w.split(''), found = [], steps = 0;
+  var maxVars = target.length + 4;
+  var q = [{ form:[g.start], path:[] }];
+  while(q.length && steps < budget && found.length < wantParses){
+    var cur = q.shift(); steps++;
+    var fi = -1;
+    for(var i=0;i<cur.form.length;i++) if(isVar(g, cur.form[i])){ fi = i; break; }
+    if(fi < 0){
+      if(cur.form.join('') === w) found.push(cur.path);
+      continue;
+    }
+    // prune: the terminals before the first variable must be a prefix of w
+    var pre = cur.form.slice(0, fi).join('');
+    if(w.indexOf(pre) !== 0) continue;
+    var termCount = cur.form.filter(function(s){ return !isVar(g,s); }).length;
+    if(termCount > target.length) continue;
+    var varCount = cur.form.length - termCount;
+    if(varCount > maxVars) continue;
+    var alts = g.byVar[cur.form[fi]] || [];
+    for(var k=0;k<alts.length;k++){
+      var nf = cur.form.slice(0,fi).concat(alts[k].rhs, cur.form.slice(fi+1));
+      q.push({ form:nf, path: cur.path.concat([[fi, g.rules.indexOf(alts[k])]]) });
+    }
+  }
+  return { parses: found, steps: steps, exhausted: steps < budget };
+}
+/* replay a derivation path, returning both the sentential forms and a tree */
+function replay(g, path){
+  var root = { sym:g.start, kids:null };
+  var nodes = [root], forms = [[g.start]];
+  path.forEach(function(st){
+    var fi = st[0], rule = g.rules[st[1]];
+    var node = nodes[fi];
+    node.kids = rule.rhs.map(function(s){ return { sym:s, kids:null }; });
+    nodes = nodes.slice(0,fi).concat(node.kids, nodes.slice(fi+1));
+    forms.push(nodes.map(function(n){ return n.sym; }));
+  });
+  return { tree:root, forms:forms };
+}
+/* ---- random sample strings from the grammar ---- */
+function sampleStrings(g, n, maxLen){
+  var out = {}, tries = 0;
+  while(Object.keys(out).length < n && tries < 4000){
+    tries++;
+    var form = [g.start], guard = 0;
+    while(guard++ < 200){
+      var fi = -1;
+      for(var i=0;i<form.length;i++) if(isVar(g,form[i])){ fi = i; break; }
+      if(fi < 0) break;
+      var alts = g.byVar[form[fi]] || [];
+      if(!alts.length){ form = null; break; }
+      // prefer short right-hand sides once the form is getting long
+      var pool = alts;
+      if(form.length > maxLen*0.7){
+        var shorter = alts.filter(function(r){ return r.rhs.filter(function(s){return isVar(g,s);}).length === 0; });
+        if(shorter.length) pool = shorter;
+      }
+      var r = pool[Math.floor(Math.random()*pool.length)];
+      form = form.slice(0,fi).concat(r.rhs, form.slice(fi+1));
+      if(form.length > maxLen + 6){ form = null; break; }
+    }
+    if(!form) continue;
+    if(form.some(function(s){ return isVar(g,s); })) continue;
+    var s = form.join('');
+    if(s.length <= maxLen) out[s] = true;
+  }
+  return Object.keys(out).sort(function(a,b){ return a.length-b.length || (a<b?-1:1); });
+}
+/* ---- Chomsky normal form, one step at a time (Sipser Theorem 2.9) ---- */
+function toCNF(g){
+  function clone(gg){
+    var c = { start:gg.start, vars:gg.vars.slice(), rules:gg.rules.map(function(r){
+      return {lhs:r.lhs, rhs:r.rhs.slice()}; }), byVar:{}, terminals:gg.terminals.slice(), errors:[] };
+    c.rules.forEach(function(r){ (c.byVar[r.lhs] = c.byVar[r.lhs] || []).push(r); });
+    return c;
+  }
+  function reindex(c){
+    c.byVar = {}; c.vars = [];
+    c.rules.forEach(function(r){
+      if(c.vars.indexOf(r.lhs)<0) c.vars.push(r.lhs);
+      (c.byVar[r.lhs] = c.byVar[r.lhs] || []).push(r); });
+    if(c.vars.indexOf(c.start)<0) c.vars.unshift(c.start);
+    return c;
+  }
+  function dedupe(c){
+    var seen = {}, out = [];
+    c.rules.forEach(function(r){ var k = r.lhs+'\u0001'+r.rhs.join('\u0001');
+      if(!seen[k]){ seen[k]=true; out.push(r); } });
+    c.rules = out; return reindex(c);
+  }
+  var steps = [];
+  var c = clone(g);
+  // 1 — new start symbol
+  var s0 = 'S0'; var n = 0; while(c.vars.indexOf(s0)>=0){ s0 = 'S'+(n++); }
+  c.rules.unshift({ lhs:s0, rhs:[c.start] }); c.start = s0; reindex(c);
+  steps.push({ title:'1. New start symbol', why:'so that the start symbol never appears on a right-hand side.', g:clone(c) });
+  // 2 — remove ε-rules
+  var guard = 0;
+  for(;;){
+    if(guard++ > 60) break;
+    var victim = null;
+    for(var i=0;i<c.rules.length;i++){
+      var r = c.rules[i];
+      if(r.rhs.length === 0 && r.lhs !== c.start){ victim = r.lhs; break; }
+    }
+    if(!victim) break;
+    c.rules = c.rules.filter(function(r){ return !(r.lhs===victim && r.rhs.length===0); });
+    var add = [];
+    c.rules.forEach(function(r){
+      var pos = []; r.rhs.forEach(function(s,ix){ if(s===victim) pos.push(ix); });
+      if(!pos.length) return;
+      var total = 1 << pos.length;
+      for(var mask=1; mask<total; mask++){
+        var drop = {}; pos.forEach(function(p,bit){ if(mask & (1<<bit)) drop[p]=true; });
+        var nr = r.rhs.filter(function(_,ix){ return !drop[ix]; });
+        if(nr.length===0 && r.lhs !== c.start) continue;
+        add.push({ lhs:r.lhs, rhs:nr });
+      }
+    });
+    c.rules = c.rules.concat(add); dedupe(c);
+  }
+  steps.push({ title:'2. Remove ε-rules', why:'every A → ε goes, and every rule that mentioned A gains a copy with A left out.', g:clone(c) });
+  // 3 — remove unit rules
+  guard = 0;
+  for(;;){
+    if(guard++ > 120) break;
+    var u = null;
+    for(var j=0;j<c.rules.length;j++){
+      var rr = c.rules[j];
+      if(rr.rhs.length===1 && c.vars.indexOf(rr.rhs[0])>=0){ u = rr; break; }
+    }
+    if(!u) break;
+    c.rules.splice(c.rules.indexOf(u),1);
+    (c.byVar[u.rhs[0]]||[]).forEach(function(r2){
+      if(r2.lhs===u.lhs && r2.rhs.join('')===u.rhs.join('')) return;
+      c.rules.push({ lhs:u.lhs, rhs:r2.rhs.slice() });
+    });
+    dedupe(c);
+  }
+  steps.push({ title:'3. Remove unit rules', why:'A → B is replaced by A → (everything B could become).', g:clone(c) });
+  // 4 — shorten, and pull terminals out of long right-hand sides
+  var termVar = {}, k = 0;
+  function tv(t){
+    if(!termVar[t]){ var name = 'T' + t.toUpperCase().replace(/[^A-Z0-9]/g,'') ;
+      while(c.vars.indexOf(name)>=0) name = 'U'+(k++);
+      termVar[t] = name; c.rules.push({ lhs:name, rhs:[t] }); c.vars.push(name); }
+    return termVar[t];
+  }
+  var work = c.rules.slice(), outRules = [], idx = 0;
+  work.forEach(function(r){
+    if(r.rhs.length <= 1){ outRules.push(r); return; }
+    var syms = r.rhs.map(function(s){ return c.vars.indexOf(s)>=0 ? s : tv(s); });
+    while(syms.length > 2){
+      var name = 'X'+(idx++); while(c.vars.indexOf(name)>=0) name = 'X'+(idx++);
+      c.vars.push(name);
+      outRules.push({ lhs:r.lhs, rhs:[syms[0], name] });
+      r = { lhs:name, rhs:syms.slice(1) };
+      syms = syms.slice(1);
+    }
+    outRules.push({ lhs:r.lhs, rhs:syms });
+  });
+  c.rules = outRules.concat(c.rules.filter(function(r){ return r.rhs.length===1 && c.vars.indexOf(r.rhs[0])<0 && outRules.indexOf(r)<0; }));
+  dedupe(c);
+  steps.push({ title:'4. Shorten, and replace terminals', why:'every remaining rule becomes A → BC or A → a.', g:clone(c) });
+  return steps;
+}
+</script></head><body>
+<nav class="nav"><a class="nav-brand" href="index.html">CSE&nbsp;435 <span>lab</span></a><div class="nav-links"><a href="index.html">Home</a><a href="dfa.html">DFA</a><a href="nfa.html">NFA</a><a href="regex.html">Regex</a><a href="pumping.html">Pumping</a><a href="cfg.html" class="on">CFG</a><a href="pda.html">PDA</a><a href="tm.html">Turing</a><a href="complexity.html">P vs NP</a></div><button class="theme-btn" id="themeBtn" type="button">theme</button></nav>
+<div class="wrap">
+  <p class="eyebrow">Week 04 · Sipser 2.1 · Part II</p>
+  <h1>Grammars generate</h1>
+  <p class="lede">A machine reads a string and answers. A grammar does the opposite: it
+  <em>produces</em> strings, and the record of how it produced one is a parse tree. Ambiguity is a
+  property of the grammar, never of the language — and you can see the two trees below.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Derive a string</h4>
+          <div class="row">
+            <input type="text" id="w" value="aabb" spellcheck="false" aria-label="String to derive" style="width:140px">
+            <button class="btn sm pri" id="bDerive">derive</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <div class="verdict idle" id="dres">Type a string and press derive.</div>
+          <div id="treeBox" hidden style="margin-top:12px">
+            <div class="row" style="margin-bottom:8px">
+              <button class="btn sm on" id="t0">parse tree 1</button>
+              <button class="btn sm" id="t1" hidden>parse tree 2</button>
+              <span class="chip bd" id="ambChip" hidden>ambiguous on this string</span>
+            </div>
+            <div class="tblwrap"><svg id="tree" width="600" height="260" role="img" aria-label="Parse tree"></svg></div>
+            <label class="fld" style="margin-top:12px">leftmost derivation</label>
+            <div class="m" id="steps" style="font-size:13px;line-height:1.9;color:var(--ink-2);word-break:break-all"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Chomsky normal form — Theorem 2.9</h4>
+          <div class="row"><button class="btn sm pri" id="bCNF">convert</button>
+          <button class="btn sm" id="bCNFclear">clear</button></div>
+        </div>
+        <div class="panel-bd" id="cnf">
+          <p class="hint" style="margin-top:0">The four steps in order. Doing them out of order is the
+            classic way to get a grammar that is nearly in CNF and not quite.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>The grammar</h4>
+          <select id="ex" style="width:auto;max-width:160px">
+            <option value="">examples…</option>
+            <option value="anbn">aⁿbⁿ</option>
+            <option value="amb">the ambiguous E grammar</option>
+            <option value="unamb">…fixed with precedence</option>
+            <option value="pal">palindromes</option>
+            <option value="mid">midterm P4: k ≥ m+n</option>
+            <option value="bal">balanced brackets</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="g" rows="8" spellcheck="false" aria-label="Grammar"></textarea>
+          <p class="hint">One variable per line: <code>S -&gt; a S b | eps</code>. A symbol is a
+            <b>variable</b> exactly when it appears on some left-hand side. Use spaces in a right-hand
+            side if your symbols are longer than one character.</p>
+          <p class="err" id="err" hidden></p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Reading it back</h4></div>
+        <div class="panel-bd" id="summary"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Some strings it generates</h4>
+          <button class="btn sm" id="bSample">sample again</button></div>
+        <div class="panel-bd"><div class="row" id="samples" style="gap:5px"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>Ambiguity, and what it is a property of</summary>
+    <div class="in">
+      <p>Load <b>the ambiguous E grammar</b> and derive <span class="m">a+a*a</span>. Two parse trees
+      appear, and they disagree about what the expression <em>means</em> — one multiplies first, the
+      other adds first. Now load <b>…fixed with precedence</b> and derive the same string: one tree,
+      and it is the right one.</p>
+      <p>That is the whole point. Both grammars generate exactly the same language; only one of them
+      is ambiguous. A <em>language</em> is called inherently ambiguous when no unambiguous grammar for
+      it exists, which is a much rarer and much stronger claim.</p>
+      <p>The search here is bounded, so on a long string with a wildly branching grammar it may stop
+      before finding every derivation. It will say so when it does.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EX = {
+ anbn:"S -> a S b | eps",
+ amb:"E -> E+E | E*E | (E) | a",
+ unamb:"E -> E + T | T\nT -> T * F | F\nF -> ( E ) | a",
+ pal:"S -> 0 S 0 | 1 S 1 | 0 | 1 | eps",
+ mid:"# midterm P4(a): { a^k b^m c^n | k >= m+n }\n# S pairs each c with an a, T pairs each b with an a, U is the surplus\nS -> a S c | T\nT -> a T b | U\nU -> a U | eps",
+ bal:"S -> ( S ) | S S | eps"
+};
+var g=null, parses=[], which=0;
+
+function refresh(){
+  g = parseCFG($('g').value);
+  $('err').hidden = !g.errors.length;
+  $('err').textContent = g.errors.join('  ');
+  var s = $('summary'); s.textContent='';
+  if(!g.vars.length) return;
+  var r = el('div','row');
+  r.appendChild(el('span','chip','start = '+g.start));
+  r.appendChild(el('span','chip','V = {'+g.vars.join(', ')+'}'));
+  r.appendChild(el('span','chip','Σ = {'+g.terminals.join(', ')+'}'));
+  r.appendChild(el('span','chip', g.rules.length+' rules'));
+  s.appendChild(r);
+  var pre = el('pre'); pre.className='m';
+  pre.style.cssText='margin:10px 0 0;font-size:13px;line-height:1.7;white-space:pre-wrap;color:var(--ink-2)';
+  pre.textContent = showRules(g);
+  s.appendChild(pre);
+  sample();
+  $('treeBox').hidden = true;
+  $('dres').className='verdict idle'; $('dres').textContent='Press derive.';
+}
+function sample(){
+  var host=$('samples'); host.textContent='';
+  if(!g || !g.vars.length) return;
+  var out = sampleStrings(g, 14, 10);
+  if(!out.length){ host.appendChild(el('span','hint','No terminal strings found — is every variable reachable and productive?')); return; }
+  out.forEach(function(w){
+    var c = el('span','chip ac', w===''?'ε':w);
+    c.style.cursor='pointer'; c.title='derive this one';
+    c.addEventListener('click', function(){ $('w').value=w; doDerive(); });
+    host.appendChild(c);
+  });
+}
+function doDerive(){
+  var w = $('w').value.replace(/\s+/g,'');
+  var d = derive(g, w, 2, 60000);
+  parses = d.parses; which = 0;
+  var v = $('dres');
+  if(!parses.length){
+    v.className='verdict bad';
+    v.innerHTML = '<b>Not generated</b> — no leftmost derivation of “'+(w||'ε')+'” was found'
+      + (d.exhausted ? ' (the search finished, so the string really is outside L(G)).'
+                     : ' within the search budget, so treat this as "probably not".');
+    $('treeBox').hidden = true; return;
+  }
+  v.className='verdict ok';
+  v.innerHTML = '<b>Generated.</b> Found ' + (parses.length>1 ? 'two different leftmost derivations'
+    : 'one leftmost derivation') + ' in ' + d.steps + ' expansions.';
+  $('t1').hidden = parses.length < 2;
+  $('ambChip').hidden = parses.length < 2;
+  $('treeBox').hidden = false;
+  drawTree();
+}
+function drawTree(){
+  $('t0').classList.toggle('on', which===0);
+  $('t1').classList.toggle('on', which===1);
+  var rp = replay(g, parses[which]);
+  var svg = $('tree');
+  while(svg.firstChild) svg.removeChild(svg.firstChild);
+  var NS='http://www.w3.org/2000/svg';
+  var leafX = 0, depth = 0;
+  (function place(n,d){
+    depth = Math.max(depth,d);
+    if(!n.kids || !n.kids.length){ n.x = leafX; leafX += 1; n.y = d; return; }
+    n.kids.forEach(function(k){ place(k,d+1); });
+    n.x = (n.kids[0].x + n.kids[n.kids.length-1].x)/2; n.y = d;
+  })(rp.tree,0);
+  var stepX = Math.max(34, Math.min(70, 560/Math.max(1,leafX)));
+  var W = Math.max(240, leafX*stepX + 40), H = (depth+1)*54 + 30;
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  var ink=css('--ink'), ink2=css('--ink-2'), ac=css('--accent');
+  (function draw(n){
+    var px = 20 + n.x*stepX, py = 22 + n.y*54;
+    (n.kids||[]).forEach(function(k){
+      var kx = 20 + k.x*stepX, ky = 22 + k.y*54;
+      var L=document.createElementNS(NS,'line');
+      L.setAttribute('x1',px); L.setAttribute('y1',py+9);
+      L.setAttribute('x2',kx); L.setAttribute('y2',ky-11);
+      L.setAttribute('stroke',ink2); L.setAttribute('stroke-width','1.2'); svg.appendChild(L);
+      draw(k);
+    });
+    var t=document.createElementNS(NS,'text');
+    t.setAttribute('x',px); t.setAttribute('y',py+4);
+    t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-family', css('--mono')||'monospace');
+    t.setAttribute('font-size','13');
+    var leaf = !n.kids || !n.kids.length;
+    t.setAttribute('font-weight', leaf ? '600' : '400');
+    t.setAttribute('fill', leaf ? ac : ink);
+    t.textContent = (leaf && n.kids) ? 'ε' : n.sym;
+    svg.appendChild(t);
+  })(rp.tree);
+  $('steps').innerHTML = rp.forms.map(function(f,i){
+    var s = f.join('') || 'ε';
+    return (i? '<span style="color:var(--ink-3)"> ⇒ </span>' : '') + s;
+  }).join('');
+}
+function showCNF(){
+  var host=$('cnf'); host.textContent='';
+  if(!g || !g.vars.length) return;
+  var steps = toCNF(g);
+  steps.forEach(function(s,i){
+    var h = el('h3','', s.title); h.style.margin = (i?'18px':'0')+' 0 2px';
+    host.appendChild(h);
+    var p = el('p','hint', s.why); p.style.margin='0 0 6px'; host.appendChild(p);
+    var pre = el('pre'); pre.className='m';
+    pre.style.cssText='margin:0;padding:9px 11px;background:var(--surface-2);border-radius:3px;'
+      + 'font-size:12.5px;line-height:1.65;white-space:pre-wrap;overflow-x:auto';
+    pre.textContent = showRules(s.g);
+    host.appendChild(pre);
+  });
+}
+document.addEventListener('DOMContentLoaded', function(){
+  $('g').addEventListener('input', refresh);
+  $('bDerive').addEventListener('click', doDerive);
+  $('w').addEventListener('keydown', function(e){ if(e.key==='Enter') doDerive(); });
+  $('t0').addEventListener('click', function(){ which=0; drawTree(); });
+  $('t1').addEventListener('click', function(){ which=1; drawTree(); });
+  $('bSample').addEventListener('click', sample);
+  $('bCNF').addEventListener('click', showCNF);
+  $('bCNFclear').addEventListener('click', function(){
+    $('cnf').innerHTML='<p class="hint" style="margin-top:0">The four steps in order. Doing them out of '
+      + 'order is the classic way to get a grammar that is nearly in CNF and not quite.</p>'; });
+  $('ex').addEventListener('change', function(){ if(!this.value) return;
+    $('g').value = EX[this.value]; this.value=''; refresh(); });
+  $('g').value = EX.anbn; refresh();
+});
+</script>
+</body></html>

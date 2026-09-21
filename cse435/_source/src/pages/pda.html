@@ -1,0 +1,239 @@
+<!--TITLE: PDA builder-->
+<!--DESC: Build a pushdown automaton, search every nondeterministic branch for an accepting computation, and step through it watching the stack.-->
+<!--NEEDS: graph,pda-->
+<style>
+.stackcol{display:flex;flex-direction:column-reverse;gap:3px;min-height:150px;justify-content:flex-start;
+  border-left:2px solid var(--rule-2);padding-left:10px}
+.scell{font-family:var(--mono);font-size:14px;font-weight:600;width:38px;height:26px;display:flex;
+  align-items:center;justify-content:center;border-radius:2px;background:var(--surface-2);color:var(--ink-2)}
+.scell.top{background:var(--live-soft);color:var(--live);border-bottom:2px solid var(--live)}
+</style>
+<div class="wrap">
+  <p class="eyebrow">Week 04 · Sipser 2.2 · Part II</p>
+  <h1>A stack is exactly the memory a grammar needs</h1>
+  <p class="lede">A PDA is a finite automaton that got one thing: a stack it can push to and pop from,
+  and <em>cannot</em> read without popping. It is nondeterministic by definition — the branch is not a
+  convenience, it is the answer. Every computation path is searched below.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>State diagram</h4>
+          <div class="modebar"><button class="btn sm" id="tidy">tidy</button></div>
+        </div>
+        <div class="canvas-wrap"><canvas class="mach" id="cv"></canvas></div>
+        <div class="legend">Arrow labels read <span class="m">read, pop → push</span>, exactly as in
+          Sipser. Drag the states to arrange them.</div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Run a string</h4>
+          <div class="row">
+            <button class="btn sm" id="bFirst">⏮</button>
+            <button class="btn sm" id="bPrev">◀</button>
+            <button class="btn sm" id="bNext">▶</button>
+            <button class="btn sm pri" id="bRun">search</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <div class="row" style="margin-bottom:11px">
+            <input type="text" id="inp" value="aabb" spellcheck="false" aria-label="Input string" style="flex:1 1 170px">
+            <span class="chip" id="stChip">—</span>
+          </div>
+          <div class="verdict idle" id="verdict">Press <b>search</b>. Every branch is explored, so a
+            "no" here really means no computation accepts.</div>
+          <div class="row" id="stage" hidden style="align-items:flex-start;gap:26px;margin-top:14px">
+            <div style="flex:1 1 240px;min-width:0">
+              <label class="fld">input</label>
+              <div class="cells" id="tape"></div>
+              <label class="fld" style="margin-top:14px">configuration</label>
+              <div class="m" id="conf" style="font-size:13.5px;color:var(--ink-2)"></div>
+              <label class="fld" style="margin-top:14px">rule just used</label>
+              <div class="m" id="ruleUsed" style="font-size:13px;color:var(--ink-2)"></div>
+            </div>
+            <div>
+              <label class="fld">stack</label>
+              <div class="stackcol" id="stack"></div>
+              <div class="hint" style="text-align:center;margin-top:4px">bottom</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Test a batch</h4>
+          <button class="btn sm" id="bBatch">test all</button></div>
+        <div class="panel-bd">
+          <textarea id="batch" rows="3" spellcheck="false" aria-label="Strings to test"
+            placeholder="one string per line; blank line means ε"></textarea>
+          <div class="row" id="batchOut" style="margin-top:10px;gap:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>Formal description</h4>
+          <select id="ex" style="width:auto;max-width:160px">
+            <option value="">examples…</option>
+            <option value="anbn">aⁿbⁿ</option>
+            <option value="wwr">ww^R</option>
+            <option value="bal">balanced brackets</option>
+            <option value="p4a">midterm P4(a): k ≥ m+n</option>
+            <option value="p4b">midterm P4(b): n ≥ k+m</option>
+            <option value="orlang">i=j or j=k — the branch</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="spec" rows="11" spellcheck="false" aria-label="PDA specification"></textarea>
+          <p class="hint">One transition per line:
+            <code>q1, a, eps -&gt; q1, X</code> means <em>read a, pop nothing, push X</em>.
+            Use <code>eps</code> anywhere you mean ε.</p>
+          <p class="err" id="err" hidden></p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>At a glance</h4></div>
+        <div class="panel-bd" id="glance"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Two things a PDA cannot do</h4></div>
+        <div class="panel-bd" style="font-size:13.5px;color:var(--ink-2)">
+          <p style="margin-top:0"><b>Read the stack without popping.</b> There is no peek. If your
+          design "checks the top and leaves it", it is not a PDA — pop it and push it back.</p>
+          <p><b>Test the stack for emptiness.</b> That is why almost every machine here starts by
+          pushing a marker <span class="m">$</span>: seeing <span class="m">$</span> on top is the only
+          way to know the real stack is empty.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>Why the search, and not a simulation</summary>
+    <div class="in">
+      <p>A PDA has no single "current configuration" — after the first ε-move there are usually
+      several. This page therefore does a breadth-first search over the whole configuration space
+      <span class="m">(state, position in the input, stack)</span> and reports the <em>shortest</em>
+      accepting computation it finds. The step controls walk that one path; the other branches died.</p>
+      <p>Load <b>i=j or j=k</b> and run <span class="m">aabbcc</span>, then <span class="m">aabbbb</span>.
+      The same machine accepts both, by committing to a different branch at the very first move. That
+      commitment is what nondeterminism buys, and it is why no deterministic PDA for that language
+      exists.</p>
+      <p>The search is bounded (30 000 configurations, stack depth 120). If it hits the bound the
+      verdict says so rather than claiming a definite "no".</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EX = {
+ anbn:"# { a^n b^n | n >= 0 }\nstart: q0\naccept: q3\nq0, eps, eps -> q1, $\nq1, a, eps -> q1, X\nq1, eps, eps -> q2\nq2, b, X -> q2, eps\nq2, eps, $ -> q3",
+ wwr:"# { w w^R | w in {0,1}* } -- the branch guesses the middle\nstart: q0\naccept: q3\nq0, eps, eps -> q1, $\nq1, 0, eps -> q1, A\nq1, 1, eps -> q1, B\nq1, eps, eps -> q2\nq2, 0, A -> q2, eps\nq2, 1, B -> q2, eps\nq2, eps, $ -> q3",
+ bal:"# balanced brackets\nstart: q0\naccept: q2\nq0, eps, eps -> q1, $\nq1, (, eps -> q1, X\nq1, ), X -> q1, eps\nq1, eps, $ -> q2",
+ p4a:"# midterm P4(a): { a^k b^m c^n | k >= m+n }\n# one X per a; every b and every c consumes one.\n# no bottom marker needed: leftover X is fine when we accept by final state\nstart: q1\naccept: q3\nq1, a, eps -> q1, X\nq1, eps, eps -> q2\nq2, b, X -> q2, eps\nq2, eps, eps -> q3\nq3, c, X -> q3, eps",
+ p4b:"# midterm P4(b): { a^k b^m c^n | n >= k+m }\n# here the marker IS needed: the extra c's come after the stack empties\nstart: q0\naccept: q4\nq0, eps, eps -> q1, $\nq1, a, eps -> q1, X\nq1, eps, eps -> q2\nq2, b, eps -> q2, X\nq2, eps, eps -> q3\nq3, c, X -> q3, eps\nq3, eps, $ -> q4\nq4, c, eps -> q4",
+ orlang:"# { a^i b^j c^k | i = j  or  j = k }\n# the machine must COMMIT at the start to which equality it will check\nstart: s\naccept: f1 f2\ns, eps, eps -> A1, $\ns, eps, eps -> B1, $\nA1, a, eps -> A1, X\nA1, eps, eps -> A2\nA2, b, X -> A2, eps\nA2, eps, $ -> A3\nA3, c, eps -> A3\nA3, eps, eps -> f1\nB1, a, eps -> B1\nB1, eps, eps -> B2\nB2, b, eps -> B2, X\nB2, eps, eps -> B3\nB3, c, X -> B3, eps\nB3, eps, $ -> f2"
+};
+var P=null, mach=null, path=null, at=0;
+
+function refresh(){
+  P = parsePDA($('spec').value);
+  $('err').hidden = !P.errors.length;
+  $('err').textContent = P.errors.join('  ');
+  mach.setModel(pdaToModel(P));
+  glance();
+  path=null; at=0; $('stage').hidden = true;
+  $('verdict').className='verdict idle';
+  $('verdict').innerHTML='Press <b>search</b>. Every branch is explored, so a "no" here really means no computation accepts.';
+}
+function glance(){
+  var h=$('glance'); h.textContent='';
+  if(!P.states.length) return;
+  var r=el('div','row');
+  r.appendChild(el('span','chip', P.states.length+' states'));
+  r.appendChild(el('span','chip','Σ = {'+P.sigma.join(', ')+'}'));
+  r.appendChild(el('span','chip','Γ = {'+P.gamma.join(', ')+'}'));
+  r.appendChild(el('span','chip ac', Object.keys(P.accepts).length+' accepting'));
+  r.appendChild(el('span','chip', P.rules.length+' transitions'));
+  h.appendChild(r);
+  var nd = {};
+  P.rules.forEach(function(x){ var k=x.from+'|'+x.read+'|'+x.pop; nd[k]=(nd[k]||0)+1; });
+  var branchy = Object.keys(nd).filter(function(k){ return nd[k]>1; }).length;
+  var epsRules = P.rules.filter(function(x){ return x.read==='ε'; }).length;
+  var p=el('p','hint'); p.style.marginTop='9px';
+  p.innerHTML = branchy ? ('<b>Nondeterministic:</b> '+branchy+' situation'+(branchy>1?'s':'')
+      +' where more than one rule applies, plus '+epsRules+' ε-move'+(epsRules===1?'':'s')+'.')
+    : ('No branching pairs, but '+epsRules+' ε-move'+(epsRules===1?'':'s')+' — those branch too.');
+  h.appendChild(p);
+}
+function search(){
+  var w=$('inp').value.replace(/\s+/g,'');
+  var bad = w.split('').filter(function(c){ return P.sigma.indexOf(c)<0; });
+  var r = pdaRun(P, w);
+  var v=$('verdict');
+  if(r.ok){
+    path=r.path; at=0; $('stage').hidden=false;
+    v.className='verdict ok';
+    v.innerHTML='<b>Accepted.</b> Found an accepting computation of '+(path.length-1)
+      + ' moves after exploring '+r.explored+' configurations. Step through it below.';
+    paint();
+  } else {
+    path=null; $('stage').hidden=true;
+    v.className='verdict bad';
+    v.innerHTML='<b>Rejected.</b> Explored '+r.explored+' configurations and every branch died'
+      + (bad.length ? ' (note: “'+bad[0]+'” is not in Σ).' : '.')
+      + (r.truncated ? ' <b>The search hit its bound</b>, so treat this as "probably not".' : '');
+  }
+}
+function paint(){
+  if(!path) return;
+  var c = path[at], w = $('inp').value.replace(/\s+/g,'');
+  setCells($('tape'), w, { now: c.pos < w.length ? c.pos : -1, done: c.pos });
+  mach.setActive([c.st]);
+  $('stChip').textContent = c.st; $('stChip').className='chip lv';
+  var stk=$('stack'); stk.textContent='';
+  if(!c.stk.length){ var e=el('div','hint','(empty)'); stk.appendChild(e); }
+  for(var i=0;i<c.stk.length;i++){
+    var d=el('div','scell'+(i===c.stk.length-1?' top':''), c.stk[i]); stk.appendChild(d);
+  }
+  $('conf').innerHTML = 'step ' + at + ' of ' + (path.length-1) + ' &nbsp;·&nbsp; ('
+    + c.st + ', ' + (w.slice(c.pos) || 'ε') + ', ' + (c.stk.split('').reverse().join('') || 'ε') + ')'
+    + '<br><span style="color:var(--ink-3)">(state, input left, stack with the top first)</span>';
+  $('ruleUsed').textContent = c.rule
+    ? (c.rule.from+', '+c.rule.read+', '+c.rule.pop+' → '+c.rule.to+', '+c.rule.push+'   [line '+c.rule.line+']')
+    : '— the initial configuration —';
+}
+function batch(){
+  var host=$('batchOut'); host.textContent='';
+  var lines = $('batch').value.split('\n');
+  if(lines.length===1 && !lines[0].trim()){
+    host.appendChild(el('span','hint','Type some strings above, one per line.')); return; }
+  lines.forEach(function(l){
+    var w=l.replace(/\s+/g,''); var r=pdaRun(P,w);
+    var c=el('span','chip '+(r.ok?'ac':'bd'), (w===''?'ε':w)+(r.ok?' ✓':' ✗'));
+    host.appendChild(c);
+  });
+}
+document.addEventListener('DOMContentLoaded', function(){
+  mach = new Machine($('cv'), {}); mach.mode='move'; mach.R = 26;
+  $('spec').addEventListener('input', refresh);
+  $('bRun').addEventListener('click', search);
+  $('inp').addEventListener('keydown', function(e){ if(e.key==='Enter') search(); });
+  $('bNext').addEventListener('click', function(){ if(path && at<path.length-1){ at++; paint(); } });
+  $('bPrev').addEventListener('click', function(){ if(path && at>0){ at--; paint(); } });
+  $('bFirst').addEventListener('click', function(){ if(path){ at=0; paint(); } });
+  $('bBatch').addEventListener('click', batch);
+  $('tidy').addEventListener('click', function(){ mach.arrange(); });
+  $('ex').addEventListener('change', function(){ if(!this.value) return;
+    var k=this.value; $('spec').value = EX[k]; this.value='';
+    $('inp').value = { anbn:'aabb', wwr:'0110', bal:'(()())', p4a:'aaabc', p4b:'abccc', orlang:'aabbcc' }[k] || '';
+    $('batch').value = { anbn:'ab\naabb\naab\nba', wwr:'0110\n0101\n1001\n01',
+      bal:'(()())\n(()\n()()\n)(', p4a:'aaabc\nabc\naab\naabbc',
+      p4b:'abccc\nabc\nccc\nabcc', orlang:'aabbcc\naabbbb\nabbc\naabbc' }[k] || '';
+    refresh(); mach.arrange(); });
+  $('spec').value = EX.anbn;
+  $('batch').value = 'ab\naabb\naab\nba';
+  refresh(); mach.arrange();
+});
+</script>

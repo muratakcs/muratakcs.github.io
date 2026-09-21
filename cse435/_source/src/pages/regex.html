@@ -1,0 +1,161 @@
+<!--TITLE: Regex to NFA to DFA-->
+<!--DESC: Type a regular expression and watch Thompson's construction build an NFA, then the subset construction turn it into a DFA.-->
+<!--NEEDS: graph,fa,re-->
+<div class="wrap">
+  <p class="eyebrow">Week 02 · Sipser 1.3 · Part I</p>
+  <h1>One class, three notations</h1>
+  <p class="lede">Type an expression. Thompson's construction turns it into an NFA, the subset
+  construction turns that into a DFA, and all three accept exactly the same strings. That chain is
+  Theorem 1.54, and you can watch each link of it below.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>The expression</h4>
+          <select id="ex" style="width:auto;max-width:200px">
+            <option value="">examples…</option>
+            <option value="(a|b)*ab">(a∪b)*ab</option>
+            <option value="(0|1)*101(0|1)*">contains 101</option>
+            <option value="b*a*">no "ab" — midterm P1</option>
+            <option value="(0|1)(0|1)*">non-empty binary</option>
+            <option value="a*(b|eps)a*">a*(b∪ε)a*</option>
+            <option value="empty*">∅* — the trap</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <input type="text" id="re" value="(a|b)*ab" spellcheck="false" aria-label="Regular expression" style="font-size:16px">
+          <p class="hint"><code>|</code> or <code>+</code> is union, juxtaposition is concatenation,
+            <code>*</code> is star, <code>eps</code> is ε and <code>empty</code> is ∅.
+            Precedence: star, then concatenation, then union.</p>
+          <p class="err" id="err" hidden></p>
+          <div class="row" style="margin-top:10px">
+            <span class="chip">fully parenthesised</span>
+            <span class="chip lv m" id="canon">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4 id="viewTitle">Thompson NFA</h4>
+          <div class="modebar">
+            <button class="btn sm on" id="vNFA">NFA</button>
+            <button class="btn sm" id="vDFA">determinised DFA</button>
+            <button class="btn sm" id="tidy">tidy</button>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas class="mach" id="cv"></canvas></div>
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Does it match?</h4></div>
+        <div class="panel-bd">
+          <div class="row">
+            <input type="text" id="test" value="aab" spellcheck="false" aria-label="Test string" style="flex:1 1 160px">
+            <span class="chip" id="mres">—</span>
+          </div>
+          <p class="hint">Every string over the alphabet up to length 4, matched ones marked. Compare
+            this with what you <em>meant</em> the expression to say.</p>
+          <div class="row" id="enum" style="gap:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>Parse tree</h4></div>
+        <div class="panel-bd">
+          <p class="hint" style="margin-top:0">Definition 1.52 is inductive, so an expression really is
+            a tree. If this tree is not the one you intended, your brackets are wrong.</p>
+          <pre id="tree" class="m" style="margin:8px 0 0;font-size:12.5px;line-height:1.65;color:var(--ink-2);white-space:pre-wrap"></pre>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Sizes</h4></div>
+        <div class="panel-bd" id="sizes"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Not the same as "regex"</h4></div>
+        <div class="panel-bd" style="font-size:13.5px;color:var(--ink-2)">
+          <p style="margin-top:0">Java, Python and PCRE patterns allow <b>backreferences</b>:
+            <code>(\w+)\1</code> matches exactly the doubled strings <span class="m">ww</span>, which
+            is not a regular language. Those engines cannot compile to a DFA, so they backtrack — and
+            <code>(a+)+b</code> then takes exponential time on <span class="m">aⁿc</span>. That is
+            ReDoS, and it is why Go's and Rust's engines drop backreferences on purpose.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var nfa=null, dfa=null, mach=null, view='nfa';
+function build(){
+  var src = $('re').value;
+  try{
+    var tree = reParse(src);
+    $('err').hidden = true;
+    $('canon').textContent = reShow(tree) || 'ε';
+    var lines = reTreeLines(tree);
+    $('tree').textContent = lines.map(function(l){
+      return (l.d ? '  '.repeat(l.d-1) + '└ ' : '') + l.s; }).join('\n');
+    nfa = parseFA(reToNFA(tree));
+    var sc = subsetConstruct(nfa);
+    dfa = parseFA(sc.spec);
+    show();
+    var s = $('sizes'); s.textContent='';
+    var r = el('div','row');
+    r.appendChild(el('span','chip', 'Σ = {' + (nfa.alphabet.join(', ') || '—') + '}'));
+    r.appendChild(el('span','chip', nfa.states.length + ' NFA states'));
+    r.appendChild(el('span','chip ac', sc.rows.length + ' DFA states'));
+    s.appendChild(r);
+    var p = el('p','hint');
+    p.innerHTML = 'Thompson always produces at most <b>2×(operators + symbols)</b> states and lots of '
+      + 'ε-moves; the subset construction then collapses them. Neither machine is minimal.';
+    s.appendChild(p);
+    match(); enumerate();
+  }catch(e){
+    $('err').hidden = false; $('err').textContent = e.message;
+  }
+}
+function show(){
+  var fa = view==='nfa' ? nfa : dfa;
+  $('viewTitle').textContent = view==='nfa' ? 'Thompson NFA' : 'Determinised DFA';
+  $('legend').textContent = view==='nfa'
+    ? 'One start, one accept, and a great many ε-moves — Thompson never merges anything, which is exactly why it is easy to prove correct.'
+    : 'Each state here is a SET of NFA states. Names came from the subset construction.';
+  mach.setModel(faToModel(fa));
+  mach.arrange();
+  $('vNFA').classList.toggle('on', view==='nfa');
+  $('vDFA').classList.toggle('on', view==='dfa');
+}
+function match(){
+  var w = $('test').value.replace(/\s+/g,'');
+  var ok = dfa && faAccepts(dfa, w);
+  var c = $('mres');
+  c.textContent = (w===''?'ε':w) + (ok ? '  ✓ matched' : '  ✗ not matched');
+  c.className = 'chip ' + (ok ? 'ac' : 'bd');
+}
+function enumerate(){
+  var host = $('enum'); host.textContent='';
+  if(!nfa.alphabet.length){ host.appendChild(el('span','hint','No symbols in this expression.')); return; }
+  allStrings(nfa.alphabet, 4).slice(0,400).forEach(function(w){
+    var ok = faAccepts(dfa, w);
+    var c = el('span','chip'+(ok?' ac':''), w===''?'ε':w);
+    if(!ok) c.style.opacity='.45';
+    host.appendChild(c);
+  });
+}
+document.addEventListener('DOMContentLoaded', function(){
+  mach = new Machine($('cv'), {});
+  mach.mode = 'move';
+  $('re').addEventListener('input', build);
+  $('test').addEventListener('input', match);
+  $('vNFA').addEventListener('click', function(){ view='nfa'; show(); });
+  $('vDFA').addEventListener('click', function(){ view='dfa'; show(); });
+  $('tidy').addEventListener('click', function(){ mach.arrange(); });
+  $('ex').addEventListener('change', function(){ if(!this.value) return;
+    $('re').value = this.value; this.value=''; build(); });
+  build();
+});
+</script>

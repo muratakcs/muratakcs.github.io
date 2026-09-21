@@ -1,0 +1,593 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Search versus checking · CSE 435</title><meta name="description" content="A SAT playground where verifying is instant and searching is not, plus the 3SAT to CLIQUE reduction drawn as a graph."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Spectral:wght@500;600&display=swap"><style>/* ============ CSE 435 lab — design tokens ============ */
+:root{
+  --bg:#F4F7F6; --surface:#FFFFFF; --surface-2:#EAF0EE; --surface-3:#DCE5E2;
+  --ink:#0F1A18; --ink-2:#465752; --ink-3:#74857F;
+  --rule:#D1DBD7; --rule-2:#B5C3BE;
+  --accent:#0E6A55; --accent-ink:#FFFFFF; --accent-soft:#D7E9E3;
+  --live:#B25A02; --live-soft:#F8E7D3;          /* the "current / active" colour */
+  --ok:#0E6A55; --ok-soft:#D7E9E3;
+  --bad:#A3382A; --bad-soft:#F6E2DE;
+  --x:#35618F; --x-soft:#E0EAF4;
+  --y:#B25A02; --y-soft:#F8E7D3;
+  --z:#75478E; --z-soft:#EFE3F4;
+  --shadow:0 1px 2px rgba(15,26,24,.05), 0 10px 28px -20px rgba(15,26,24,.45);
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:Spectral,Georgia,"Times New Roman",serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+    --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+    --rule:#243430; --rule-2:#33463F;
+    --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+    --live:#F0A551; --live-soft:#33240F;
+    --ok:#4FC9AC; --ok-soft:#12302A;
+    --bad:#EC8871; --bad-soft:#331A15;
+    --x:#8DB4E4; --x-soft:#182836;
+    --y:#F0A551; --y-soft:#33240F;
+    --z:#C49CDB; --z-soft:#291E34;
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+  --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+  --rule:#243430; --rule-2:#33463F;
+  --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+  --live:#F0A551; --live-soft:#33240F;
+  --ok:#4FC9AC; --ok-soft:#12302A;
+  --bad:#EC8871; --bad-soft:#331A15;
+  --x:#8DB4E4; --x-soft:#182836;
+  --y:#F0A551; --y-soft:#33240F;
+  --z:#C49CDB; --z-soft:#291E34;
+  --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
+
+/* ---------- nav ---------- */
+.nav{
+  position:sticky; top:0; z-index:50; background:var(--surface); border-bottom:1px solid var(--rule);
+  display:flex; align-items:center; gap:14px; padding:0 18px; flex-wrap:wrap;
+}
+.nav-brand{
+  font-family:var(--mono); font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--ink); text-decoration:none; padding:12px 0; font-weight:600; white-space:nowrap;
+}
+.nav-brand span{color:var(--accent)}
+.nav-links{display:flex; gap:2px; flex-wrap:wrap; flex:1; min-width:0}
+.nav-links a{
+  font-size:13px; color:var(--ink-2); text-decoration:none; padding:11px 9px; border-bottom:2px solid transparent;
+}
+.nav-links a:hover{color:var(--ink)}
+.nav-links a.on{color:var(--accent); border-bottom-color:var(--accent); font-weight:600}
+.theme-btn{
+  background:none; border:1px solid var(--rule); color:var(--ink-2); border-radius:3px;
+  font-family:var(--mono); font-size:11px; padding:4px 9px; cursor:pointer; white-space:nowrap;
+}
+.theme-btn:hover{color:var(--ink); border-color:var(--rule-2)}
+
+/* ---------- page shell ---------- */
+.wrap{max-width:1080px; margin:0 auto; padding-inline:18px; padding-block:26px 64px}
+.wrap.narrow{max-width:760px}
+.eyebrow{
+  font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--ink-3); margin:0 0 8px;
+}
+h1{font-family:var(--serif); font-weight:600; font-size:clamp(28px,5.5vw,40px); line-height:1.08;
+   letter-spacing:-.015em; margin:0; text-wrap:balance}
+h2{font-family:var(--serif); font-weight:600; font-size:22px; margin:34px 0 10px; letter-spacing:-.01em}
+h3{font-size:15px; margin:22px 0 6px; font-weight:600}
+p{margin:10px 0; max-width:68ch}
+.lede{color:var(--ink-2); font-size:16px; border-left:2px solid var(--accent); padding-left:14px; margin-top:12px}
+code,kbd{font-family:var(--mono); font-size:.9em; background:var(--surface-2); padding:1px 5px; border-radius:3px}
+.m{font-family:var(--mono)}
+
+/* ---------- panels ---------- */
+.panel{background:var(--surface); border:1px solid var(--rule); border-radius:5px; box-shadow:var(--shadow)}
+.panel-hd{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:9px 13px; border-bottom:1px solid var(--rule); background:var(--surface-2);
+  border-radius:5px 5px 0 0;
+}
+.panel-hd h4{margin:0; font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3); font-weight:400}
+.panel-bd{padding:13px}
+.lab{display:grid; grid-template-columns:1fr 340px; gap:16px; align-items:start; margin-top:18px}
+@media (max-width:900px){ .lab{grid-template-columns:1fr} }
+.side{display:flex; flex-direction:column; gap:16px}
+
+/* ---------- controls ---------- */
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.btn{
+  font-family:var(--sans); font-size:13px; font-weight:500; background:var(--surface-2); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:6px 11px; cursor:pointer;
+  transition:background .1s,border-color .1s;
+}
+.btn:hover:not(:disabled){background:var(--surface-3)}
+.btn.pri{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn.pri:hover:not(:disabled){filter:brightness(1.1)}
+.btn.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn:disabled{opacity:.42; cursor:not-allowed}
+.btn.sm{font-size:12px; padding:4px 8px}
+input[type=text],textarea,select{
+  font-family:var(--mono); font-size:13px; background:var(--bg); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:7px 9px; width:100%;
+}
+textarea{line-height:1.5; resize:vertical}
+input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent)}
+label.fld{display:block; font-family:var(--mono); font-size:10.5px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--ink-3); margin:0 0 4px}
+.hint{font-size:12px; color:var(--ink-3); margin:6px 0 0}
+.err{font-size:12.5px; color:var(--bad); font-weight:500; margin:6px 0 0; font-family:var(--mono)}
+
+/* ---------- tape / string cells ---------- */
+.cells{display:flex; flex-wrap:wrap; gap:3px; align-items:center}
+.cell{
+  font-family:var(--mono); font-size:15px; font-weight:600; min-width:23px; height:29px; padding:0 3px;
+  display:flex; align-items:center; justify-content:center; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); border-bottom:3px solid transparent;
+}
+.cell.done{opacity:.45}
+.cell.now{background:var(--live-soft); color:var(--live); border-bottom-color:var(--live)}
+.cell.sx{background:var(--x-soft); color:var(--x); border-bottom-color:var(--x)}
+.cell.sy{background:var(--y-soft); color:var(--y); border-bottom-color:var(--y)}
+.cell.sz{background:var(--z-soft); color:var(--z); border-bottom-color:var(--z)}
+.cell.gap{margin-left:8px}
+
+/* ---------- verdict ---------- */
+.verdict{border:1px solid; border-radius:4px; padding:10px 13px; font-size:14px}
+.verdict.ok{background:var(--ok-soft); border-color:var(--ok); color:var(--ok)}
+.verdict.bad{background:var(--bad-soft); border-color:var(--bad); color:var(--bad)}
+.verdict.idle{background:var(--surface-2); border-color:var(--rule-2); color:var(--ink-2)}
+.verdict b{color:inherit}
+
+/* ---------- chips / tables ---------- */
+.chip{font-family:var(--mono); font-size:12px; padding:3px 8px; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); white-space:nowrap; display:inline-block}
+.chip.ac{background:var(--accent-soft); color:var(--accent)}
+.chip.lv{background:var(--live-soft); color:var(--live)}
+.chip.bd{background:var(--bad-soft); color:var(--bad)}
+.tblwrap{overflow-x:auto}
+table.t{border-collapse:collapse; font-family:var(--mono); font-size:12.5px; width:100%}
+table.t th,table.t td{border:1px solid var(--rule); padding:5px 9px; text-align:left; white-space:nowrap}
+table.t th{background:var(--surface-2); color:var(--ink-3); font-weight:600; font-size:11px;
+  letter-spacing:.08em; text-transform:uppercase}
+table.t tr.hl td{background:var(--live-soft)}
+table.t td.acc{color:var(--accent); font-weight:600}
+
+/* ---------- canvas ---------- */
+.canvas-wrap{position:relative; background:var(--bg); border-radius:0 0 5px 5px; overflow:hidden}
+canvas.mach{display:block; width:100%; height:420px; touch-action:none; cursor:crosshair}
+.modebar{display:flex; gap:4px; flex-wrap:wrap}
+.legend{font-size:12px; color:var(--ink-3); padding:8px 13px; border-top:1px solid var(--rule)}
+
+/* ---------- cards on the hub ---------- */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; margin-top:16px}
+.card{
+  display:block; text-decoration:none; color:inherit; background:var(--surface);
+  border:1px solid var(--rule); border-radius:5px; padding:15px; transition:border-color .12s, transform .12s;
+}
+.card:hover{border-color:var(--accent); transform:translateY(-1px)}
+.card .k{font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent)}
+.card .t{font-family:var(--serif); font-size:19px; font-weight:600; margin:5px 0 4px}
+.card .d{font-size:13.5px; color:var(--ink-2); margin:0}
+
+details.more{border-top:1px solid var(--rule); margin-top:26px; padding-top:14px}
+details.more summary{cursor:pointer; font-family:var(--mono); font-size:11px; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--ink-3); list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸ "; color:var(--accent)}
+details.more[open] summary::before{content:"▾ "}
+details.more .in{padding-top:10px; color:var(--ink-2); font-size:14px; max-width:68ch}
+
+@media (prefers-reduced-motion:reduce){ *{transition:none !important; animation:none !important} }
+</style><script>/* ---------- theme ---------- */
+(function(){
+  var KEY='cse435-theme';
+  function apply(t){ if(t) document.documentElement.setAttribute('data-theme',t);
+                     else document.documentElement.removeAttribute('data-theme'); }
+  try{ var saved=localStorage.getItem(KEY); if(saved) apply(saved); }catch(e){}
+  window.cycleTheme=function(){
+    var cur=document.documentElement.getAttribute('data-theme');
+    var next = cur==='dark' ? 'light' : (cur==='light' ? null : 'dark');
+    apply(next);
+    try{ next?localStorage.setItem(KEY,next):localStorage.removeItem(KEY); }catch(e){}
+    var b=document.getElementById('themeBtn');
+    if(b) b.textContent = next===null ? 'theme: auto' : 'theme: '+next;
+    window.dispatchEvent(new Event('themechange'));
+  };
+  document.addEventListener('DOMContentLoaded',function(){
+    var b=document.getElementById('themeBtn');
+    if(b){ var cur=document.documentElement.getAttribute('data-theme');
+           b.textContent = cur ? 'theme: '+cur : 'theme: auto';
+           b.addEventListener('click',window.cycleTheme); }
+  });
+})();
+/* ---------- tiny helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls;
+  if(txt!==undefined)e.textContent=txt; return e; }
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function setCells(host,str,opts){
+  opts=opts||{}; host.textContent='';
+  if(!str.length){ var e=el('span','chip','ε (empty string)'); host.appendChild(e); return; }
+  for(var i=0;i<str.length;i++){
+    var c=el('span','cell',str[i]);
+    if(opts.now===i) c.className='cell now';
+    else if(opts.done!==undefined && i<opts.done) c.className='cell done';
+    if(opts.classes && opts.classes[i]) c.className='cell '+opts.classes[i];
+    host.appendChild(c);
+  }
+}
+/* =========================================================================
+   Boolean satisfiability, brute force, and the 3SAT -> CLIQUE reduction.
+   Input: one clause per line, or  (a | ~b | c) & (…).  "~" or "-" negates.
+   ========================================================================= */
+function parseCNF(text){
+  var F = { clauses:[], vars:[], errors:[] };
+  var body = String(text).replace(/#.*$/gm,'');
+  var chunks = body.split(/&|\n/).map(function(s){ return s.replace(/[()]/g,'').trim(); })
+                   .filter(function(s){ return s.length; });
+  chunks.forEach(function(ch, i){
+    var lits = ch.split(/\||\s+|,/).map(function(s){ return s.trim(); }).filter(Boolean);
+    if(!lits.length) return;
+    var cl = lits.map(function(t){
+      var neg = false;
+      while(t[0]==='~' || t[0]==='-' || t[0]==='!'){ neg = !neg; t = t.slice(1); }
+      if(!t.length){ F.errors.push('Clause '+(i+1)+': a bare negation sign.'); return null; }
+      if(F.vars.indexOf(t) < 0) F.vars.push(t);
+      return { v:t, neg:neg };
+    }).filter(Boolean);
+    if(cl.length) F.clauses.push(cl);
+  });
+  if(!F.clauses.length) F.errors.push('No clauses yet.');
+  if(F.vars.length > 24) F.errors.push('That is ' + F.vars.length + ' variables — brute force stops at 24.');
+  return F;
+}
+function cnfShow(F){
+  return F.clauses.map(function(c){
+    return '(' + c.map(function(l){ return (l.neg?'¬':'') + l.v; }).join(' ∨ ') + ')';
+  }).join(' ∧ ');
+}
+function evalCNF(F, asg){
+  for(var i=0;i<F.clauses.length;i++){
+    var ok = false, c = F.clauses[i];
+    for(var j=0;j<c.length;j++){ if(!!asg[c[j].v] !== c[j].neg){ ok = true; break; } }
+    if(!ok) return { sat:false, failed:i };
+  }
+  return { sat:true, failed:-1 };
+}
+function bruteForce(F){
+  var n = F.vars.length, total = Math.pow(2,n), tried = 0;
+  var t0 = (performance && performance.now) ? performance.now() : Date.now();
+  for(var m=0;m<total;m++){
+    var asg = {};
+    for(var b=0;b<n;b++) asg[F.vars[b]] = !!(m & (1<<b));
+    tried++;
+    if(evalCNF(F,asg).sat){
+      var t1=(performance&&performance.now)?performance.now():Date.now();
+      return { sat:true, asg:asg, tried:tried, total:total, ms:t1-t0 };
+    }
+  }
+  var t2=(performance&&performance.now)?performance.now():Date.now();
+  return { sat:false, asg:null, tried:tried, total:total, ms:t2-t0 };
+}
+function randomCNF(n, m){
+  var F = { clauses:[], vars:[], errors:[] };
+  for(var i=0;i<n;i++) F.vars.push('x'+(i+1));
+  for(var c=0;c<m;c++){
+    var pick = {}, cl = [];
+    while(cl.length < 3){
+      var v = F.vars[Math.floor(Math.random()*n)];
+      if(pick[v]) continue; pick[v] = true;
+      cl.push({ v:v, neg: Math.random()<0.5 });
+    }
+    F.clauses.push(cl);
+  }
+  return F;
+}
+/* ---- the reduction: one node per literal occurrence ---- */
+function satToClique(F){
+  var nodes = [];
+  F.clauses.forEach(function(c,ci){
+    c.forEach(function(l,li){ nodes.push({ id:nodes.length, ci:ci, li:li, v:l.v, neg:l.neg,
+      label:(l.neg?'¬':'')+l.v }); });
+  });
+  function compatible(a,b){
+    if(a.ci === b.ci) return false;                 // never inside one clause
+    if(a.v === b.v && a.neg !== b.neg) return false; // never contradictory
+    return true;
+  }
+  var edges = [];
+  for(var i=0;i<nodes.length;i++)
+    for(var j=i+1;j<nodes.length;j++)
+      if(compatible(nodes[i],nodes[j])) edges.push([i,j]);
+  var adj = {};
+  edges.forEach(function(e){ (adj[e[0]]=adj[e[0]]||{})[e[1]]=1; (adj[e[1]]=adj[e[1]]||{})[e[0]]=1; });
+  // look for a clique with one node from every clause
+  var k = F.clauses.length, chosen = [], found = null;
+  (function pick(ci){
+    if(found) return;
+    if(ci === k){ found = chosen.slice(); return; }
+    for(var li=0; li<F.clauses[ci].length; li++){
+      var nd = nodes.filter(function(n){ return n.ci===ci && n.li===li; })[0];
+      var ok = chosen.every(function(o){ return adj[o] && adj[o][nd.id]; });
+      if(!ok) continue;
+      chosen.push(nd.id); pick(ci+1); chosen.pop();
+      if(found) return;
+    }
+  })(0);
+  return { nodes:nodes, edges:edges, k:k, clique:found, adj:adj };
+}
+</script></head><body>
+<nav class="nav"><a class="nav-brand" href="index.html">CSE&nbsp;435 <span>lab</span></a><div class="nav-links"><a href="index.html">Home</a><a href="dfa.html">DFA</a><a href="nfa.html">NFA</a><a href="regex.html">Regex</a><a href="pumping.html">Pumping</a><a href="cfg.html">CFG</a><a href="pda.html">PDA</a><a href="tm.html">Turing</a><a href="complexity.html" class="on">P vs NP</a></div><button class="theme-btn" id="themeBtn" type="button">theme</button></nav>
+<div class="wrap">
+  <p class="eyebrow">Weeks 12–14 · Sipser 7.2–7.5 · Part IV</p>
+  <h1>Search versus checking</h1>
+  <p class="lede">NP is not "not polynomial". It is the class of problems where a <em>solution can be
+  checked</em> quickly — and the open question is whether checking quickly implies finding quickly.
+  On this page you can feel the gap: the checker never takes longer than a blink, and the search does.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Checking is cheap</h4></div>
+        <div class="panel-bd">
+          <p class="hint" style="margin-top:0">Type an assignment — <code>x1=1 x2=0 x3=1</code>, or
+            just <code>101</code> in variable order. This is the verifier from Definition 7.19, and it
+            runs in time linear in the formula.</p>
+          <div class="row">
+            <input type="text" id="asg" value="101" spellcheck="false" aria-label="Assignment" style="flex:1 1 180px">
+            <button class="btn sm pri" id="bVerify">verify</button>
+          </div>
+          <div class="verdict idle" id="vres" style="margin-top:11px">—</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Searching is not</h4>
+          <div class="row"><button class="btn sm pri" id="bSolve">brute force</button>
+            <button class="btn sm" id="bWall">measure the wall</button></div>
+        </div>
+        <div class="panel-bd">
+          <div class="verdict idle" id="sres">Press <b>brute force</b> to try every assignment in turn.</div>
+          <div class="tblwrap" style="margin-top:12px"><table class="t" id="wall" hidden></table></div>
+          <p class="hint" id="wallNote" hidden>Random 3-CNF at the hard ratio m ≈ 4.26n, solved by
+            exhaustive search. Each extra variable doubles the work; the verifier for the same
+            instances stays flat.</p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>3SAT ≤ₚ CLIQUE — Theorem 7.32</h4>
+          <button class="btn sm pri" id="bRed">build the graph</button></div>
+        <div class="panel-bd">
+          <p class="hint" style="margin-top:0">One node per literal occurrence. Two nodes are joined
+            when they are in <em>different</em> clauses and do <em>not</em> contradict each other. The
+            formula is satisfiable exactly when the graph has a clique of size k = the number of clauses.</p>
+          <div class="tblwrap"><svg id="gfx" width="640" height="420" role="img" aria-label="Reduction graph"></svg></div>
+          <div class="verdict idle" id="cres" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>The formula</h4>
+          <select id="ex" style="width:auto;max-width:150px">
+            <option value="">examples…</option>
+            <option value="sat3">a small satisfiable 3-CNF</option>
+            <option value="unsat">an unsatisfiable one</option>
+            <option value="pigeon">3 pigeons, 2 holes</option>
+            <option value="chain">a long implication chain</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="cnf" rows="8" spellcheck="false" aria-label="CNF formula"></textarea>
+          <p class="hint">One clause per line. <code>~</code> or <code>-</code> negates. Variable names
+            are whatever you write.</p>
+          <p class="err" id="err" hidden></p>
+          <div class="row" style="margin-top:9px">
+            <label class="fld" style="margin:0">random</label>
+            <select id="rn" style="width:auto"><option>8</option><option selected>12</option>
+              <option>16</option><option>18</option><option>20</option></select>
+            <button class="btn sm" id="bRand">generate</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>This instance</h4></div>
+        <div class="panel-bd" id="glance"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Getting the direction right</h4></div>
+        <div class="panel-bd" style="font-size:13.5px;color:var(--ink-2)">
+          <p style="margin-top:0">To show <b>B is NP-hard</b> you reduce a known hard problem
+            <em>to</em> B: <span class="m">3SAT ≤ₚ B</span>. Writing <span class="m">B ≤ₚ 3SAT</span>
+            proves that B is <em>easy</em> — it is in NP, which you already knew.</p>
+          <p>Every year this is the single most expensive error on the final. Say it out loud:
+            <b>A ≤ₚ B means B is at least as hard as A.</b></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>Why NP-completeness is a door, not a wall</summary>
+    <div class="in">
+      <p>Knowing your problem is NP-complete is not the end of the engineering; it is the start of it.
+      It tells you to stop hunting for a clever exact polynomial algorithm, and to reach instead for
+      the machinery that exists precisely because SAT is universal: a SAT or SMT solver, an integer
+      programme, an approximation with a proven ratio, or a parameterised algorithm that is fast when
+      the parameter is small.</p>
+      <p>Modern solvers routinely dispatch industrial instances with hundreds of thousands of
+      variables — far past anything the brute force on this page could touch — because they exploit
+      structure that random instances do not have. The hardness is worst-case, and your instance is
+      usually not the worst case. Learning to <em>reduce your problem to SAT</em> is the practical
+      skill that Chapter 7 is really teaching.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EX = {
+ sat3:"x1  ~x2  x3\n~x1  x2  x3\nx1   x2  ~x3\n~x1 ~x2 ~x3",
+ unsat:"x\n~x",
+ pigeon:"# three pigeons into two holes: p<i><j> = pigeon i in hole j\np11 p12\np21 p22\np31 p32\n~p11 ~p21\n~p11 ~p31\n~p21 ~p31\n~p12 ~p22\n~p12 ~p32\n~p22 ~p32",
+ chain:"a ~b\nb ~c\nc ~d\nd ~e\ne ~a\n~a ~b ~c\nb c d"
+};
+var F=null;
+function refresh(){
+  F = parseCNF($('cnf').value);
+  $('err').hidden = !F.errors.length;
+  $('err').textContent = F.errors.join('  ');
+  var h=$('glance'); h.textContent='';
+  if(!F.clauses.length) return;
+  var r=el('div','row');
+  r.appendChild(el('span','chip', F.vars.length + ' variables'));
+  r.appendChild(el('span','chip', F.clauses.length + ' clauses'));
+  r.appendChild(el('span','chip lv', Math.pow(2,F.vars.length).toLocaleString() + ' assignments'));
+  h.appendChild(r);
+  var p=el('p','m'); p.style.cssText='margin:10px 0 0;font-size:12.5px;color:var(--ink-2);word-break:break-word';
+  p.textContent = cnfShow(F); h.appendChild(p);
+  $('sres').className='verdict idle';
+  $('sres').innerHTML='Press <b>brute force</b> to try every assignment in turn.';
+  $('cres').hidden=true;
+  while($('gfx').firstChild) $('gfx').removeChild($('gfx').firstChild);
+  verify();
+}
+function readAsg(){
+  var t=$('asg').value.trim(), a={};
+  if(/^[01]+$/.test(t)){ for(var i=0;i<F.vars.length;i++) a[F.vars[i]] = t[i]==='1'; return a; }
+  t.split(/[\s,]+/).filter(Boolean).forEach(function(kv){
+    var m=/^(.+?)\s*=\s*(.+)$/.exec(kv); if(!m) return;
+    a[m[1]] = /^(1|t|true|T)$/.test(m[2]);
+  });
+  return a;
+}
+function verify(){
+  if(!F || !F.clauses.length) return;
+  var a = readAsg(), t0=performance.now(), r = evalCNF(F,a), t1=performance.now();
+  var ops = F.clauses.reduce(function(s,c){ return s+c.length; },0);
+  var v=$('vres');
+  v.className = 'verdict ' + (r.sat?'ok':'bad');
+  v.innerHTML = (r.sat
+      ? '<b>Satisfied.</b> Every clause has a true literal.'
+      : '<b>Not satisfied.</b> Clause ' + (r.failed+1) + ' is false under this assignment.')
+    + ' Checked in ' + ops + ' literal look-ups (' + (t1-t0).toFixed(3) + ' ms). '
+    + 'That cost is <b>linear</b> in the formula and does not care how many variables there are.';
+}
+function solve(){
+  if(!F || !F.clauses.length) return;
+  var r = bruteForce(F), v=$('sres');
+  v.className='verdict ' + (r.sat?'ok':'bad');
+  var asgTxt = r.asg ? F.vars.map(function(x){ return x+'='+(r.asg[x]?1:0); }).join('  ') : '';
+  v.innerHTML = (r.sat
+      ? '<b>Satisfiable.</b> Found <span class="m">' + asgTxt + '</span>'
+      : '<b>Unsatisfiable.</b> Every assignment failed')
+    + ' after trying ' + r.tried.toLocaleString() + ' of ' + r.total.toLocaleString()
+    + ' assignments in ' + r.ms.toFixed(1) + ' ms.'
+    + (r.sat ? ' Now paste that assignment into the verifier above and compare the two costs.' : '');
+  if(r.asg) $('asg').value = F.vars.map(function(x){ return r.asg[x]?'1':'0'; }).join('');
+}
+function wall(){
+  var t=$('wall'), rows=[];
+  t.hidden=false; $('wallNote').hidden=false; t.textContent='';
+  var hd=t.insertRow(); ['variables','assignments','search (ms)','verify one (ms)']
+    .forEach(function(x){ var th=document.createElement('th'); th.textContent=x; hd.appendChild(th); });
+  [10,12,14,16,18,20].forEach(function(n){
+    var R = randomCNF(n, Math.round(4.26*n));
+    var s = bruteForce(R);
+    var a={}; R.vars.forEach(function(v){ a[v]=Math.random()<0.5; });
+    var t0=performance.now(); for(var k=0;k<100;k++) evalCNF(R,a); var t1=performance.now();
+    var tr=t.insertRow();
+    tr.insertCell().textContent = n;
+    tr.insertCell().textContent = Math.pow(2,n).toLocaleString();
+    tr.insertCell().textContent = s.ms.toFixed(1);
+    tr.insertCell().textContent = ((t1-t0)/100).toFixed(4);
+  });
+}
+function reduction(){
+  if(!F || !F.clauses.length) return;
+  if(F.clauses.length > 7){
+    $('cres').hidden=false; $('cres').className='verdict idle';
+    $('cres').textContent='The picture only stays readable up to 7 clauses. The reduction itself works for any number.';
+    return;
+  }
+  var G = satToClique(F), svg=$('gfx'), NS='http://www.w3.org/2000/svg';
+  while(svg.firstChild) svg.removeChild(svg.firstChild);
+  var W=640, H=420, cx=W/2, cy=H/2, R=Math.min(W,H)*0.34;
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  var k=F.clauses.length;
+  G.nodes.forEach(function(n){
+    var ga = -Math.PI/2 + n.ci*2*Math.PI/k;
+    var ia = ga + (n.li - (F.clauses[n.ci].length-1)/2) * 0.30;
+    var rr = R + (n.li - (F.clauses[n.ci].length-1)/2) * 6;
+    n.x = cx + rr*Math.cos(ia); n.y = cy + rr*Math.sin(ia);
+  });
+  var inClique = {}; (G.clique||[]).forEach(function(i){ inClique[i]=1; });
+  var ink2=css('--ink-2'), ac=css('--accent'), rule=css('--rule-2'), surf=css('--surface'), ink=css('--ink');
+  G.edges.forEach(function(e){
+    var hot = inClique[e[0]] && inClique[e[1]];
+    var L=document.createElementNS(NS,'line');
+    L.setAttribute('x1',G.nodes[e[0]].x); L.setAttribute('y1',G.nodes[e[0]].y);
+    L.setAttribute('x2',G.nodes[e[1]].x); L.setAttribute('y2',G.nodes[e[1]].y);
+    L.setAttribute('stroke', hot?ac:rule); L.setAttribute('stroke-width', hot?'2.4':'0.8');
+    L.setAttribute('opacity', hot?'1':'0.5'); svg.appendChild(L);
+  });
+  G.nodes.forEach(function(n){
+    var c=document.createElementNS(NS,'circle');
+    c.setAttribute('cx',n.x); c.setAttribute('cy',n.y); c.setAttribute('r','17');
+    c.setAttribute('fill', inClique[n.id]?ac:surf);
+    c.setAttribute('stroke', inClique[n.id]?ac:ink2); c.setAttribute('stroke-width','1.5');
+    svg.appendChild(c);
+    var t=document.createElementNS(NS,'text');
+    t.setAttribute('x',n.x); t.setAttribute('y',n.y+4); t.setAttribute('text-anchor','middle');
+    t.setAttribute('font-family',css('--mono')||'monospace'); t.setAttribute('font-size','11');
+    t.setAttribute('fill', inClique[n.id]?css('--accent-ink'):ink);
+    t.textContent = n.label; svg.appendChild(t);
+  });
+  for(var ci=0; ci<k; ci++){
+    var ga = -Math.PI/2 + ci*2*Math.PI/k;
+    var lx = cx + (R+52)*Math.cos(ga), ly = cy + (R+52)*Math.sin(ga);
+    var t2=document.createElementNS(NS,'text');
+    t2.setAttribute('x',lx); t2.setAttribute('y',ly+4); t2.setAttribute('text-anchor','middle');
+    t2.setAttribute('font-family',css('--mono')||'monospace'); t2.setAttribute('font-size','10');
+    t2.setAttribute('fill',css('--ink-3')); t2.textContent='clause '+(ci+1); svg.appendChild(t2);
+  }
+  var v=$('cres'); v.hidden=false;
+  v.className='verdict ' + (G.clique?'ok':'bad');
+  v.innerHTML = G.clique
+    ? '<b>Found a clique of size ' + G.k + '</b> (highlighted). Reading the chosen literals as "make '
+      + 'me true" gives a satisfying assignment — and it never asks for a variable to be both true and '
+      + 'false, because contradictory literals were never joined by an edge.'
+    : '<b>No clique of size ' + G.k + '.</b> Every way of picking one literal per clause hits a '
+      + 'contradiction, so the formula is unsatisfiable — the two questions really are the same question.';
+}
+document.addEventListener('DOMContentLoaded', function(){
+  $('cnf').addEventListener('input', refresh);
+  $('asg').addEventListener('input', verify);
+  $('bVerify').addEventListener('click', verify);
+  $('bSolve').addEventListener('click', solve);
+  $('bWall').addEventListener('click', wall);
+  $('bRed').addEventListener('click', reduction);
+  $('bRand').addEventListener('click', function(){
+    var n=parseInt($('rn').value,10), R=randomCNF(n, Math.round(4.26*n));
+    $('cnf').value = R.clauses.map(function(c){
+      return c.map(function(l){ return (l.neg?'~':'')+l.v; }).join(' '); }).join('\n');
+    refresh();
+  });
+  $('ex').addEventListener('change', function(){ if(!this.value) return;
+    $('cnf').value = EX[this.value]; this.value=''; refresh(); });
+  $('cnf').value = EX.sat3; refresh(); reduction();
+});
+</script>
+</body></html>

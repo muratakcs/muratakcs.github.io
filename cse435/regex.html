@@ -1,0 +1,876 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Regex to NFA to DFA · CSE 435</title><meta name="description" content="Type a regular expression and watch Thompson's construction build an NFA, then the subset construction turn it into a DFA."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Spectral:wght@500;600&display=swap"><style>/* ============ CSE 435 lab — design tokens ============ */
+:root{
+  --bg:#F4F7F6; --surface:#FFFFFF; --surface-2:#EAF0EE; --surface-3:#DCE5E2;
+  --ink:#0F1A18; --ink-2:#465752; --ink-3:#74857F;
+  --rule:#D1DBD7; --rule-2:#B5C3BE;
+  --accent:#0E6A55; --accent-ink:#FFFFFF; --accent-soft:#D7E9E3;
+  --live:#B25A02; --live-soft:#F8E7D3;          /* the "current / active" colour */
+  --ok:#0E6A55; --ok-soft:#D7E9E3;
+  --bad:#A3382A; --bad-soft:#F6E2DE;
+  --x:#35618F; --x-soft:#E0EAF4;
+  --y:#B25A02; --y-soft:#F8E7D3;
+  --z:#75478E; --z-soft:#EFE3F4;
+  --shadow:0 1px 2px rgba(15,26,24,.05), 0 10px 28px -20px rgba(15,26,24,.45);
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:Spectral,Georgia,"Times New Roman",serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+    --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+    --rule:#243430; --rule-2:#33463F;
+    --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+    --live:#F0A551; --live-soft:#33240F;
+    --ok:#4FC9AC; --ok-soft:#12302A;
+    --bad:#EC8871; --bad-soft:#331A15;
+    --x:#8DB4E4; --x-soft:#182836;
+    --y:#F0A551; --y-soft:#33240F;
+    --z:#C49CDB; --z-soft:#291E34;
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+  --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+  --rule:#243430; --rule-2:#33463F;
+  --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+  --live:#F0A551; --live-soft:#33240F;
+  --ok:#4FC9AC; --ok-soft:#12302A;
+  --bad:#EC8871; --bad-soft:#331A15;
+  --x:#8DB4E4; --x-soft:#182836;
+  --y:#F0A551; --y-soft:#33240F;
+  --z:#C49CDB; --z-soft:#291E34;
+  --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
+
+/* ---------- nav ---------- */
+.nav{
+  position:sticky; top:0; z-index:50; background:var(--surface); border-bottom:1px solid var(--rule);
+  display:flex; align-items:center; gap:14px; padding:0 18px; flex-wrap:wrap;
+}
+.nav-brand{
+  font-family:var(--mono); font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--ink); text-decoration:none; padding:12px 0; font-weight:600; white-space:nowrap;
+}
+.nav-brand span{color:var(--accent)}
+.nav-links{display:flex; gap:2px; flex-wrap:wrap; flex:1; min-width:0}
+.nav-links a{
+  font-size:13px; color:var(--ink-2); text-decoration:none; padding:11px 9px; border-bottom:2px solid transparent;
+}
+.nav-links a:hover{color:var(--ink)}
+.nav-links a.on{color:var(--accent); border-bottom-color:var(--accent); font-weight:600}
+.theme-btn{
+  background:none; border:1px solid var(--rule); color:var(--ink-2); border-radius:3px;
+  font-family:var(--mono); font-size:11px; padding:4px 9px; cursor:pointer; white-space:nowrap;
+}
+.theme-btn:hover{color:var(--ink); border-color:var(--rule-2)}
+
+/* ---------- page shell ---------- */
+.wrap{max-width:1080px; margin:0 auto; padding-inline:18px; padding-block:26px 64px}
+.wrap.narrow{max-width:760px}
+.eyebrow{
+  font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--ink-3); margin:0 0 8px;
+}
+h1{font-family:var(--serif); font-weight:600; font-size:clamp(28px,5.5vw,40px); line-height:1.08;
+   letter-spacing:-.015em; margin:0; text-wrap:balance}
+h2{font-family:var(--serif); font-weight:600; font-size:22px; margin:34px 0 10px; letter-spacing:-.01em}
+h3{font-size:15px; margin:22px 0 6px; font-weight:600}
+p{margin:10px 0; max-width:68ch}
+.lede{color:var(--ink-2); font-size:16px; border-left:2px solid var(--accent); padding-left:14px; margin-top:12px}
+code,kbd{font-family:var(--mono); font-size:.9em; background:var(--surface-2); padding:1px 5px; border-radius:3px}
+.m{font-family:var(--mono)}
+
+/* ---------- panels ---------- */
+.panel{background:var(--surface); border:1px solid var(--rule); border-radius:5px; box-shadow:var(--shadow)}
+.panel-hd{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:9px 13px; border-bottom:1px solid var(--rule); background:var(--surface-2);
+  border-radius:5px 5px 0 0;
+}
+.panel-hd h4{margin:0; font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3); font-weight:400}
+.panel-bd{padding:13px}
+.lab{display:grid; grid-template-columns:1fr 340px; gap:16px; align-items:start; margin-top:18px}
+@media (max-width:900px){ .lab{grid-template-columns:1fr} }
+.side{display:flex; flex-direction:column; gap:16px}
+
+/* ---------- controls ---------- */
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.btn{
+  font-family:var(--sans); font-size:13px; font-weight:500; background:var(--surface-2); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:6px 11px; cursor:pointer;
+  transition:background .1s,border-color .1s;
+}
+.btn:hover:not(:disabled){background:var(--surface-3)}
+.btn.pri{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn.pri:hover:not(:disabled){filter:brightness(1.1)}
+.btn.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn:disabled{opacity:.42; cursor:not-allowed}
+.btn.sm{font-size:12px; padding:4px 8px}
+input[type=text],textarea,select{
+  font-family:var(--mono); font-size:13px; background:var(--bg); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:7px 9px; width:100%;
+}
+textarea{line-height:1.5; resize:vertical}
+input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent)}
+label.fld{display:block; font-family:var(--mono); font-size:10.5px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--ink-3); margin:0 0 4px}
+.hint{font-size:12px; color:var(--ink-3); margin:6px 0 0}
+.err{font-size:12.5px; color:var(--bad); font-weight:500; margin:6px 0 0; font-family:var(--mono)}
+
+/* ---------- tape / string cells ---------- */
+.cells{display:flex; flex-wrap:wrap; gap:3px; align-items:center}
+.cell{
+  font-family:var(--mono); font-size:15px; font-weight:600; min-width:23px; height:29px; padding:0 3px;
+  display:flex; align-items:center; justify-content:center; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); border-bottom:3px solid transparent;
+}
+.cell.done{opacity:.45}
+.cell.now{background:var(--live-soft); color:var(--live); border-bottom-color:var(--live)}
+.cell.sx{background:var(--x-soft); color:var(--x); border-bottom-color:var(--x)}
+.cell.sy{background:var(--y-soft); color:var(--y); border-bottom-color:var(--y)}
+.cell.sz{background:var(--z-soft); color:var(--z); border-bottom-color:var(--z)}
+.cell.gap{margin-left:8px}
+
+/* ---------- verdict ---------- */
+.verdict{border:1px solid; border-radius:4px; padding:10px 13px; font-size:14px}
+.verdict.ok{background:var(--ok-soft); border-color:var(--ok); color:var(--ok)}
+.verdict.bad{background:var(--bad-soft); border-color:var(--bad); color:var(--bad)}
+.verdict.idle{background:var(--surface-2); border-color:var(--rule-2); color:var(--ink-2)}
+.verdict b{color:inherit}
+
+/* ---------- chips / tables ---------- */
+.chip{font-family:var(--mono); font-size:12px; padding:3px 8px; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); white-space:nowrap; display:inline-block}
+.chip.ac{background:var(--accent-soft); color:var(--accent)}
+.chip.lv{background:var(--live-soft); color:var(--live)}
+.chip.bd{background:var(--bad-soft); color:var(--bad)}
+.tblwrap{overflow-x:auto}
+table.t{border-collapse:collapse; font-family:var(--mono); font-size:12.5px; width:100%}
+table.t th,table.t td{border:1px solid var(--rule); padding:5px 9px; text-align:left; white-space:nowrap}
+table.t th{background:var(--surface-2); color:var(--ink-3); font-weight:600; font-size:11px;
+  letter-spacing:.08em; text-transform:uppercase}
+table.t tr.hl td{background:var(--live-soft)}
+table.t td.acc{color:var(--accent); font-weight:600}
+
+/* ---------- canvas ---------- */
+.canvas-wrap{position:relative; background:var(--bg); border-radius:0 0 5px 5px; overflow:hidden}
+canvas.mach{display:block; width:100%; height:420px; touch-action:none; cursor:crosshair}
+.modebar{display:flex; gap:4px; flex-wrap:wrap}
+.legend{font-size:12px; color:var(--ink-3); padding:8px 13px; border-top:1px solid var(--rule)}
+
+/* ---------- cards on the hub ---------- */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; margin-top:16px}
+.card{
+  display:block; text-decoration:none; color:inherit; background:var(--surface);
+  border:1px solid var(--rule); border-radius:5px; padding:15px; transition:border-color .12s, transform .12s;
+}
+.card:hover{border-color:var(--accent); transform:translateY(-1px)}
+.card .k{font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent)}
+.card .t{font-family:var(--serif); font-size:19px; font-weight:600; margin:5px 0 4px}
+.card .d{font-size:13.5px; color:var(--ink-2); margin:0}
+
+details.more{border-top:1px solid var(--rule); margin-top:26px; padding-top:14px}
+details.more summary{cursor:pointer; font-family:var(--mono); font-size:11px; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--ink-3); list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸ "; color:var(--accent)}
+details.more[open] summary::before{content:"▾ "}
+details.more .in{padding-top:10px; color:var(--ink-2); font-size:14px; max-width:68ch}
+
+@media (prefers-reduced-motion:reduce){ *{transition:none !important; animation:none !important} }
+</style><script>/* ---------- theme ---------- */
+(function(){
+  var KEY='cse435-theme';
+  function apply(t){ if(t) document.documentElement.setAttribute('data-theme',t);
+                     else document.documentElement.removeAttribute('data-theme'); }
+  try{ var saved=localStorage.getItem(KEY); if(saved) apply(saved); }catch(e){}
+  window.cycleTheme=function(){
+    var cur=document.documentElement.getAttribute('data-theme');
+    var next = cur==='dark' ? 'light' : (cur==='light' ? null : 'dark');
+    apply(next);
+    try{ next?localStorage.setItem(KEY,next):localStorage.removeItem(KEY); }catch(e){}
+    var b=document.getElementById('themeBtn');
+    if(b) b.textContent = next===null ? 'theme: auto' : 'theme: '+next;
+    window.dispatchEvent(new Event('themechange'));
+  };
+  document.addEventListener('DOMContentLoaded',function(){
+    var b=document.getElementById('themeBtn');
+    if(b){ var cur=document.documentElement.getAttribute('data-theme');
+           b.textContent = cur ? 'theme: '+cur : 'theme: auto';
+           b.addEventListener('click',window.cycleTheme); }
+  });
+})();
+/* ---------- tiny helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls;
+  if(txt!==undefined)e.textContent=txt; return e; }
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function setCells(host,str,opts){
+  opts=opts||{}; host.textContent='';
+  if(!str.length){ var e=el('span','chip','ε (empty string)'); host.appendChild(e); return; }
+  for(var i=0;i<str.length;i++){
+    var c=el('span','cell',str[i]);
+    if(opts.now===i) c.className='cell now';
+    else if(opts.done!==undefined && i<opts.done) c.className='cell done';
+    if(opts.classes && opts.classes[i]) c.className='cell '+opts.classes[i];
+    host.appendChild(c);
+  }
+}
+/* =========================================================================
+   Machine — canvas renderer + light editor for state diagrams.
+   Works for DFA / NFA / PDA / TM: it only ever draws states and labelled
+   arrows, so the label text is whatever the caller puts there.
+   ========================================================================= */
+function Machine(canvas, opts){
+  this.c = canvas; this.ctx = canvas.getContext('2d');
+  this.opts = opts || {};
+  this.states = [];          // {id,name,x,y,accept}
+  this.start = null;
+  this.edges = [];           // {from,to,label}
+  this.active = [];          // ids to highlight
+  this.flash = null;         // id drawn with the "live" ring
+  this.mode = 'move';
+  this.drag = null; this.linkFrom = null;
+  this.R = 24;
+  var self = this;
+  ['pointerdown','pointermove','pointerup','pointerleave','dblclick'].forEach(function(ev){
+    canvas.addEventListener(ev, function(e){ self['on_'+ev](e); });
+  });
+  window.addEventListener('resize', function(){ self.resize(); });
+  window.addEventListener('themechange', function(){ self.draw(); });
+  this.resize();
+}
+Machine.prototype.resize = function(){
+  var r = this.c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  this.c.width = Math.max(1, Math.round(r.width * d));
+  this.c.height = Math.max(1, Math.round(r.height * d));
+  this.ctx.setTransform(d,0,0,d,0,0);
+  this.W = r.width; this.H = r.height;
+  this.draw();
+};
+Machine.prototype.setModel = function(m){
+  var old = {}; this.states.forEach(function(s){ old[s.id] = s; });
+  var self = this, n = m.states.length;
+  this.states = m.states.map(function(s, i){
+    var prev = old[s.id];
+    var ang = -Math.PI/2 + i * 2*Math.PI/Math.max(1,n);
+    var rad = Math.min(self.W, self.H)*0.33;
+    return { id:s.id, name:s.name!==undefined?s.name:s.id, accept:!!s.accept,
+             x: prev? prev.x : self.W/2 + rad*Math.cos(ang),
+             y: prev? prev.y : self.H/2 + rad*Math.sin(ang) };
+  });
+  this.start = m.start; this.edges = m.edges || [];
+  this.draw();
+};
+Machine.prototype.setActive = function(ids){ this.active = ids || []; this.draw(); };
+Machine.prototype.byId = function(id){ return this.states.filter(function(s){return s.id===id;})[0]; };
+Machine.prototype.hit = function(x,y){
+  for(var i=this.states.length-1;i>=0;i--){ var s=this.states[i];
+    if((x-s.x)*(x-s.x)+(y-s.y)*(y-s.y) <= (this.R+4)*(this.R+4)) return s; }
+  return null;
+};
+Machine.prototype.pos = function(e){
+  var r = this.c.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+};
+Machine.prototype.on_pointerdown = function(e){
+  var p = this.pos(e), s = this.hit(p.x,p.y);
+  if(this.mode === 'link'){
+    if(s){ if(this.linkFrom===null){ this.linkFrom = s.id; } 
+           else { var f=this.linkFrom; this.linkFrom=null;
+                  if(this.opts.onLink) this.opts.onLink(f, s.id); } }
+    else this.linkFrom = null;
+    this.draw(); return;
+  }
+  if(this.mode === 'accept'){ if(s && this.opts.onAccept) this.opts.onAccept(s.id); return; }
+  if(this.mode === 'start'){ if(s && this.opts.onStart) this.opts.onStart(s.id); return; }
+  if(this.mode === 'erase'){ if(s && this.opts.onErase) this.opts.onErase(s.id); return; }
+  if(s){ this.drag = { s:s, dx:p.x-s.x, dy:p.y-s.y }; this.c.setPointerCapture(e.pointerId); }
+  else if(this.mode==='add' && this.opts.onAdd){ this.opts.onAdd(p.x, p.y); }
+};
+Machine.prototype.on_pointermove = function(e){
+  if(!this.drag) return;
+  var p = this.pos(e);
+  this.drag.s.x = Math.max(this.R+2, Math.min(this.W-this.R-2, p.x - this.drag.dx));
+  this.drag.s.y = Math.max(this.R+2, Math.min(this.H-this.R-2, p.y - this.drag.dy));
+  this.draw();
+};
+Machine.prototype.on_pointerup = function(){ this.drag = null; };
+Machine.prototype.on_pointerleave = function(){ this.drag = null; };
+Machine.prototype.on_dblclick = function(e){
+  var p = this.pos(e), s = this.hit(p.x,p.y);
+  if(s && this.opts.onAccept) this.opts.onAccept(s.id);
+};
+Machine.prototype.arrange = function(){
+  var n = this.states.length, self = this;
+  var rad = Math.min(this.W, this.H)*0.34;
+  this.states.forEach(function(s,i){
+    var a = -Math.PI/2 + i*2*Math.PI/Math.max(1,n);
+    s.x = self.W/2 + rad*Math.cos(a); s.y = self.H/2 + rad*Math.sin(a);
+  });
+  this.draw();
+};
+Machine.prototype.draw = function(){
+  var g = this.ctx, self = this;
+  if(!g) return;
+  var INK=css('--ink'), INK2=css('--ink-2'), RULE=css('--rule-2'),
+      SURF=css('--surface'), AC=css('--accent'), ACS=css('--accent-soft'),
+      LV=css('--live'), LVS=css('--live-soft'), BG=css('--bg');
+  g.clearRect(0,0,this.W,this.H);
+  g.fillStyle = BG; g.fillRect(0,0,this.W,this.H);
+
+  // group parallel edges so they fan out instead of overlapping
+  var groups = {};
+  this.edges.forEach(function(e){
+    var k = e.from<e.to ? e.from+'~'+e.to : e.to+'~'+e.from;
+    (groups[k] = groups[k] || []).push(e);
+  });
+  Object.keys(groups).forEach(function(k){
+    groups[k].forEach(function(e,i){ e._i = i; e._n = groups[k].length; });
+  });
+
+  g.lineWidth = 1.6; g.font = '12px '+ (css('--mono')||'monospace');
+  this.edges.forEach(function(e){
+    var a = self.byId(e.from), b = self.byId(e.to);
+    if(!a || !b) return;
+    g.strokeStyle = INK2; g.fillStyle = INK2;
+    if(a === b){ self._loop(a, e.label, INK2, SURF); return; }
+    var dx=b.x-a.x, dy=b.y-a.y, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
+    var off = (e._i - (e._n-1)/2) * 30 + (a.id<b.id? 0 : 0);
+    var mx=(a.x+b.x)/2 - uy*off, my=(a.y+b.y)/2 + ux*off;
+    var sx=a.x+ux*self.R, sy=a.y+uy*self.R, ex=b.x-ux*self.R, ey=b.y-uy*self.R;
+    // pull the endpoints onto the curve
+    var t=0.08;
+    sx = a.x + (mx-a.x)*t + ux*self.R*(1-t); sy = a.y + (my-a.y)*t + uy*self.R*(1-t);
+    g.beginPath(); g.moveTo(sx,sy); g.quadraticCurveTo(mx,my,ex,ey); g.stroke();
+    // arrowhead, aimed along the tangent at the end
+    var tx=ex-mx, ty=ey-my, TL=Math.hypot(tx,ty)||1; tx/=TL; ty/=TL;
+    self._head(ex,ey,tx,ty,INK2);
+    var lx = 0.25*sx + 0.5*mx + 0.25*ex, ly = 0.25*sy + 0.5*my + 0.25*ey;
+    self._label(e.label, lx, ly, SURF, INK);
+  });
+
+  this.states.forEach(function(s){
+    var live = self.active.indexOf(s.id) >= 0;
+    g.beginPath(); g.arc(s.x,s.y,self.R,0,6.284);
+    g.fillStyle = live ? LVS : SURF; g.fill();
+    g.lineWidth = live ? 2.6 : 1.6; g.strokeStyle = live ? LV : INK; g.stroke();
+    if(s.accept){ g.beginPath(); g.arc(s.x,s.y,self.R-4.5,0,6.284);
+                  g.lineWidth = live?2:1.4; g.strokeStyle = live?LV:INK; g.stroke(); }
+    if(self.linkFrom === s.id){ g.beginPath(); g.arc(s.x,s.y,self.R+5,0,6.284);
+                  g.setLineDash([4,3]); g.lineWidth=1.6; g.strokeStyle=AC; g.stroke(); g.setLineDash([]); }
+    g.fillStyle = live ? LV : INK;
+    g.font = '600 12px '+(css('--sans')||'sans-serif');
+    g.textAlign='center'; g.textBaseline='middle';
+    var nm = s.name.length>6 ? s.name.slice(0,5)+'…' : s.name;
+    g.fillText(nm, s.x, s.y);
+    if(self.start === s.id){
+      g.strokeStyle = AC; g.fillStyle = AC; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(s.x-self.R-26, s.y); g.lineTo(s.x-self.R-3, s.y); g.stroke();
+      self._head(s.x-self.R-3, s.y, 1, 0, AC);
+    }
+  });
+};
+Machine.prototype._head = function(x,y,ux,uy,col){
+  var g=this.ctx, a=7, w=3.6;
+  g.fillStyle=col; g.beginPath();
+  g.moveTo(x,y);
+  g.lineTo(x-ux*a - uy*w, y-uy*a + ux*w);
+  g.lineTo(x-ux*a + uy*w, y-uy*a - ux*w);
+  g.closePath(); g.fill();
+};
+Machine.prototype._loop = function(s,label,col,surf){
+  var g=this.ctx, R=this.R, cx=s.x, cy=s.y-R-13;
+  g.strokeStyle=col; g.lineWidth=1.6;
+  g.beginPath(); g.arc(cx,cy,15,0.62*Math.PI,2.38*Math.PI); g.stroke();
+  this._head(cx+15*Math.cos(0.62*Math.PI), cy+15*Math.sin(0.62*Math.PI), -0.55, 0.84, col);
+  this._label(label, cx, cy-20, surf, css('--ink'));
+};
+Machine.prototype._label = function(text,x,y,bg,fg){
+  var g=this.ctx;
+  g.font='12px '+(css('--mono')||'monospace'); g.textAlign='center'; g.textBaseline='middle';
+  var w=g.measureText(text).width;
+  g.fillStyle=bg; g.globalAlpha=0.92;
+  g.fillRect(x-w/2-3, y-8, w+6, 16); g.globalAlpha=1;
+  g.fillStyle=fg; g.fillText(text,x,y);
+};
+/* =========================================================================
+   Finite automata: spec parsing, simulation, subset construction.
+   Spec grammar (one item per line, # starts a comment):
+       start: q0
+       accept: q1, q2
+       q0  0      -> q1        ("->" is optional)
+       q0  0,1    -> q0        (comma-separated symbols)
+       q1  eps    -> q2        (eps | ε | _  is the empty move)
+   ========================================================================= */
+var EPS = 'ε';
+function parseFA(text){
+  var fa = { states:[], index:{}, start:null, accepts:{}, trans:{}, alphabet:[], errors:[], hasEps:false };
+  function touch(n){
+    if(!(n in fa.index)){ fa.index[n] = fa.states.length; fa.states.push(n); fa.trans[n] = {}; }
+    return n;
+  }
+  var lines = String(text).split('\n');
+  var pendingAccept = [];
+  for(var li=0; li<lines.length; li++){
+    var raw = lines[li], line = raw.replace(/#.*$/,'').replace(/\/\/.*$/,'').trim();
+    if(!line) continue;
+    var m = /^(start|accept|accepting|final|state|states)\s*:\s*(.*)$/i.exec(line);
+    if(m){
+      var names = m[2].split(/[,\s]+/).filter(Boolean);
+      if(/^states?$/i.test(m[1])){ names.forEach(touch); continue; }
+      if(/^start$/i.test(m[1])){
+        if(names.length !== 1){ fa.errors.push('Line '+(li+1)+': "start:" needs exactly one state.'); continue; }
+        fa.start = touch(names[0]);
+      } else { names.forEach(function(n){ pendingAccept.push(n); touch(n); }); }
+      continue;
+    }
+    var t = line.replace(/->/g,' ').split(/\s+/).filter(Boolean);
+    if(t.length < 3){ fa.errors.push('Line '+(li+1)+': expected "state symbol -> state", got "'+line+'".'); continue; }
+    if(t.length > 3){ fa.errors.push('Line '+(li+1)+': too many items — use commas for several symbols, as in "q0 0,1 -> q1".'); continue; }
+    var from = touch(t[0]), to = touch(t[2]);
+    t[1].split(',').filter(function(s){return s.length;}).forEach(function(sym){
+      if(sym==='eps'||sym==='ε'||sym==='_'||sym==='epsilon'){ sym = EPS; fa.hasEps = true; }
+      if(sym.length>1 && sym!==EPS){ fa.errors.push('Line '+(li+1)+': "'+sym+'" is not a single symbol.'); return; }
+      if(sym!==EPS && fa.alphabet.indexOf(sym)<0) fa.alphabet.push(sym);
+      (fa.trans[from][sym] = fa.trans[from][sym] || []);
+      if(fa.trans[from][sym].indexOf(to)<0) fa.trans[from][sym].push(to);
+    });
+  }
+  pendingAccept.forEach(function(n){ fa.accepts[n] = true; });
+  if(fa.start === null && fa.states.length) fa.start = fa.states[0];
+  if(!fa.states.length) fa.errors.push('No states yet — add a transition, or press an example.');
+  fa.alphabet.sort();
+  return fa;
+}
+function faCheckDFA(fa){
+  var problems = [];
+  fa.states.forEach(function(s){
+    if(fa.trans[s][EPS]) problems.push({type:'eps', text:'State '+s+' has an ε-move: that makes this an NFA, not a DFA.'});
+    fa.alphabet.forEach(function(a){
+      var to = fa.trans[s][a] || [];
+      if(to.length === 0) problems.push({type:'missing', text:'δ('+s+', '+a+') is undefined — a DFA must be total.'});
+      if(to.length > 1)  problems.push({type:'nondet', text:'δ('+s+', '+a+') has '+to.length+' targets — a DFA allows one.'});
+    });
+  });
+  return problems;
+}
+function epsClosure(fa, ids){
+  var seen = {}, stack = ids.slice();
+  ids.forEach(function(i){ seen[i] = true; });
+  while(stack.length){
+    var q = stack.pop(), nx = (fa.trans[q] && fa.trans[q][EPS]) || [];
+    for(var i=0;i<nx.length;i++) if(!seen[nx[i]]){ seen[nx[i]] = true; stack.push(nx[i]); }
+  }
+  return Object.keys(seen).sort(function(a,b){ return fa.index[a]-fa.index[b]; });
+}
+function faStep(fa, ids, sym){
+  var out = {};
+  ids.forEach(function(q){ ((fa.trans[q] && fa.trans[q][sym]) || []).forEach(function(r){ out[r] = true; }); });
+  return epsClosure(fa, Object.keys(out));
+}
+function faAcceptsSet(fa, ids){ return ids.some(function(q){ return fa.accepts[q]; }); }
+/* full run; returns the list of active sets after each symbol (index 0 = before reading) */
+function faRun(fa, w){
+  if(fa.start === null) return null;
+  var cur = epsClosure(fa, [fa.start]), trace = [cur];
+  for(var i=0;i<w.length;i++){ cur = faStep(fa, cur, w[i]); trace.push(cur); }
+  return { trace: trace, accepted: faAcceptsSet(fa, cur) };
+}
+function faAccepts(fa, w){
+  for(var i=0;i<w.length;i++) if(fa.alphabet.indexOf(w[i])<0) return false;
+  var r = faRun(fa, w); return !!(r && r.accepted);
+}
+/* ---- subset construction, with a step log for teaching ---- */
+function subsetConstruct(fa){
+  var key = function(ids){ return ids.length ? '{'+ids.join(',')+'}' : '∅'; };
+  var start = epsClosure(fa, [fa.start]);
+  var order = [start], seen = {}, rows = [];
+  seen[key(start)] = true;
+  for(var i=0;i<order.length;i++){
+    var R = order[i], row = { set:R, name:key(R), to:{}, accept: faAcceptsSet(fa,R) };
+    fa.alphabet.forEach(function(a){
+      var T = faStep(fa, R, a);
+      row.to[a] = key(T);
+      if(!seen[key(T)]){ seen[key(T)] = true; order.push(T); }
+    });
+    rows.push(row);
+  }
+  var spec = ['# produced by the subset construction',
+              'start: ' + rows[0].name.replace(/[{},]/g,'_'),
+              'accept: ' + rows.filter(function(r){return r.accept;})
+                               .map(function(r){return r.name.replace(/[{},]/g,'_');}).join(' ')];
+  rows.forEach(function(r){
+    fa.alphabet.forEach(function(a){
+      spec.push(r.name.replace(/[{},]/g,'_') + ' ' + a + ' -> ' + r.to[a].replace(/[{},]/g,'_'));
+    });
+  });
+  return { rows: rows, alphabet: fa.alphabet, spec: spec.join('\n') };
+}
+/* ---- model for the canvas: merge parallel symbols onto one arrow ---- */
+function faToModel(fa){
+  var edges = [], byPair = {};
+  fa.states.forEach(function(s){
+    Object.keys(fa.trans[s]).forEach(function(sym){
+      fa.trans[s][sym].forEach(function(t){
+        var k = s+'->'+t;
+        if(!byPair[k]){ byPair[k] = { from:s, to:t, syms:[] }; edges.push(byPair[k]); }
+        if(byPair[k].syms.indexOf(sym)<0) byPair[k].syms.push(sym);
+      });
+    });
+  });
+  return {
+    states: fa.states.map(function(s){ return { id:s, name:s, accept:!!fa.accepts[s] }; }),
+    start: fa.start,
+    edges: edges.map(function(e){ return { from:e.from, to:e.to, label:e.syms.join(',') }; })
+  };
+}
+/* ---- all strings over the alphabet up to length n ---- */
+function allStrings(alpha, n){
+  var out = [''], frontier = [''];
+  for(var L=1; L<=n; L++){
+    var next = [];
+    frontier.forEach(function(p){ alpha.forEach(function(a){ next.push(p+a); }); });
+    out = out.concat(next); frontier = next;
+    if(out.length > 4000) break;
+  }
+  return out;
+}
+
+/* =========================================================================
+   Editing the spec text from the canvas.  The text is always the source of
+   truth; these helpers rewrite it so the two views cannot drift apart.
+   ========================================================================= */
+function specSetDirective(text, key, values){
+  var lines = String(text).split('\n');
+  var re = new RegExp('^\\s*' + key + '\\s*:', 'i');
+  var line = values.length ? (key + ': ' + values.join(' ')) : null;
+  var done = false, out = [];
+  for(var i=0;i<lines.length;i++){
+    if(re.test(lines[i])){ if(!done && line){ out.push(line); done = true; } }
+    else out.push(lines[i]);
+  }
+  if(!done && line){
+    var at = 0;
+    while(at < out.length && /^\s*(#|\/\/|start\s*:|accept\w*\s*:|final\s*:|states?\s*:)/i.test(out[at])) at++;
+    out.splice(at, 0, line);
+  }
+  return out.join('\n').replace(/\n{3,}/g,'\n\n');
+}
+function specGetDirective(text, key){
+  var re = new RegExp('^\\s*' + key + '\\s*:\\s*(.*)$', 'i');
+  var found = [];
+  String(text).split('\n').forEach(function(l){
+    var m = re.exec(l); if(m) found = found.concat(m[1].split(/[,\s]+/).filter(Boolean));
+  });
+  return found;
+}
+function specAddLine(text, line){
+  var t = String(text).replace(/\s+$/,'');
+  return (t ? t + '\n' : '') + line + '\n';
+}
+function specRemoveState(text, name){
+  return String(text).split('\n').filter(function(l){
+    var body = l.replace(/#.*$/,'').trim();
+    if(!body) return true;
+    if(/^(start|accept\w*|final|states?)\s*:/i.test(body)) return true;
+    var t = body.replace(/->/g,' ').split(/\s+/).filter(Boolean);
+    return !(t[0] === name || t[2] === name);
+  }).map(function(l){
+    var m = /^(\s*)(start|accept\w*|final|states?)(\s*:\s*)(.*)$/i.exec(l);
+    if(!m) return l;
+    var kept = m[4].split(/[,\s]+/).filter(function(n){ return n && n !== name; });
+    return kept.length ? m[1]+m[2]+m[3]+kept.join(' ') : null;
+  }).filter(function(l){ return l !== null; }).join('\n');
+}
+function specToggleAccept(text, name){
+  var acc = specGetDirective(text, 'accept');
+  var i = acc.indexOf(name);
+  if(i >= 0) acc.splice(i,1); else acc.push(name);
+  return specSetDirective(text, 'accept', acc);
+}
+function nextStateName(fa, prefix){
+  prefix = prefix || 'q';
+  for(var i=0;i<200;i++){ var n = prefix + i; if(fa.index[n] === undefined) return n; }
+  return prefix + Math.floor(Math.random()*1e6);
+}
+/* =========================================================================
+   Regular expressions: parse, then Thompson's construction (Lemma 1.55).
+   Syntax:  a b c ...  symbols      |  union        *  star
+            ( )        grouping     eps  ε          empty  ∅
+   Concatenation is juxtaposition.  Precedence: * , then concat, then |.
+   ========================================================================= */
+function reParse(src){
+  var toks = [], i = 0, s = String(src);
+  while(i < s.length){
+    var c = s[i];
+    if(/\s/.test(c)){ i++; continue; }
+    if(s.startsWith('eps', i)){ toks.push({k:'eps'}); i += 3; continue; }
+    if(c === 'ε'){ toks.push({k:'eps'}); i++; continue; }
+    if(s.startsWith('empty', i)){ toks.push({k:'empty'}); i += 5; continue; }
+    if(c === '∅'){ toks.push({k:'empty'}); i++; continue; }
+    if('()|*'.indexOf(c) >= 0){ toks.push({k:c}); i++; continue; }
+    if(c === '∪'){ toks.push({k:'|'}); i++; continue; }
+    if(c === '+' ){ toks.push({k:'|'}); i++; continue; }   // many books write + for union
+    toks.push({k:'sym', v:c}); i++;
+  }
+  var p = 0;
+  function peek(){ return toks[p]; }
+  function eat(k){ if(peek() && peek().k === k){ return toks[p++]; } return null; }
+  function expr(){
+    var n = term();
+    while(peek() && peek().k === '|'){ p++; var r = term(); n = {t:'alt', a:n, b:r}; }
+    return n;
+  }
+  function startsAtom(){ var t = peek();
+    return t && (t.k === 'sym' || t.k === '(' || t.k === 'eps' || t.k === 'empty'); }
+  function term(){
+    if(!startsAtom()) return {t:'eps'};
+    var n = factor();
+    while(startsAtom()){ n = {t:'cat', a:n, b:factor()}; }
+    return n;
+  }
+  function factor(){
+    var n = atom();
+    while(peek() && peek().k === '*'){ p++; n = {t:'star', a:n}; }
+    return n;
+  }
+  function atom(){
+    var t = peek();
+    if(!t) throw new Error('Unexpected end of expression.');
+    if(t.k === 'sym'){ p++; return {t:'sym', v:t.v}; }
+    if(t.k === 'eps'){ p++; return {t:'eps'}; }
+    if(t.k === 'empty'){ p++; return {t:'empty'}; }
+    if(t.k === '('){ p++; var n = expr(); if(!eat(')')) throw new Error('Missing ")".'); return n; }
+    throw new Error('Unexpected "' + (t.v || t.k) + '".');
+  }
+  var tree = expr();
+  if(p < toks.length) throw new Error('Unexpected "' + (toks[p].v || toks[p].k) + '" — check your brackets.');
+  return tree;
+}
+/* Thompson's construction; returns a spec string that parseFA understands. */
+function reToNFA(tree){
+  var n = 0, lines = [];
+  function fresh(){ return 'n' + (n++); }
+  function build(t){
+    var s, a;
+    if(t.t === 'sym'){   s = fresh(); a = fresh(); lines.push(s + ' ' + t.v + ' -> ' + a); return [s,a]; }
+    if(t.t === 'eps'){   s = fresh(); a = fresh(); lines.push(s + ' eps -> ' + a);        return [s,a]; }
+    if(t.t === 'empty'){ s = fresh(); a = fresh(); lines.push('states: ' + s + ' ' + a);  return [s,a]; }
+    if(t.t === 'cat'){
+      var A = build(t.a), B = build(t.b);
+      lines.push(A[1] + ' eps -> ' + B[0]); return [A[0], B[1]];
+    }
+    if(t.t === 'alt'){
+      var C = build(t.a), D = build(t.b); s = fresh(); a = fresh();
+      lines.push(s + ' eps -> ' + C[0]); lines.push(s + ' eps -> ' + D[0]);
+      lines.push(C[1] + ' eps -> ' + a); lines.push(D[1] + ' eps -> ' + a);
+      return [s,a];
+    }
+    if(t.t === 'star'){
+      var E = build(t.a); s = fresh(); a = fresh();
+      lines.push(s + ' eps -> ' + E[0]); lines.push(s + ' eps -> ' + a);
+      lines.push(E[1] + ' eps -> ' + E[0]); lines.push(E[1] + ' eps -> ' + a);
+      return [s,a];
+    }
+    throw new Error('Unknown node');
+  }
+  var r = build(tree);
+  return ['# Thompson construction (Sipser, Lemma 1.55)',
+          'start: ' + r[0], 'accept: ' + r[1]].concat(lines).join('\n');
+}
+function reShow(t){
+  if(!t) return '';
+  switch(t.t){
+    case 'sym':   return t.v;
+    case 'eps':   return 'ε';
+    case 'empty': return '∅';
+    case 'cat':   return reShow(t.a) + reShow(t.b);
+    case 'alt':   return '(' + reShow(t.a) + '∪' + reShow(t.b) + ')';
+    case 'star':
+      var inner = reShow(t.a), simple = (t.a.t==='sym'||t.a.t==='eps'||t.a.t==='empty'||t.a.t==='alt');
+      return (simple ? inner : '(' + inner + ')') + '*';
+  }
+  return '';
+}
+function reTreeLines(t, depth, out){
+  out = out || []; depth = depth || 0;
+  var name = { sym:'symbol  ' + (t.v||''), eps:'ε', empty:'∅',
+               cat:'concatenation  ∘', alt:'union  ∪', star:'star  *' }[t.t];
+  out.push({ d: depth, s: name });
+  if(t.a) reTreeLines(t.a, depth+1, out);
+  if(t.b) reTreeLines(t.b, depth+1, out);
+  return out;
+}
+</script></head><body>
+<nav class="nav"><a class="nav-brand" href="index.html">CSE&nbsp;435 <span>lab</span></a><div class="nav-links"><a href="index.html">Home</a><a href="dfa.html">DFA</a><a href="nfa.html">NFA</a><a href="regex.html" class="on">Regex</a><a href="pumping.html">Pumping</a><a href="cfg.html">CFG</a><a href="pda.html">PDA</a><a href="tm.html">Turing</a><a href="complexity.html">P vs NP</a></div><button class="theme-btn" id="themeBtn" type="button">theme</button></nav>
+<div class="wrap">
+  <p class="eyebrow">Week 02 · Sipser 1.3 · Part I</p>
+  <h1>One class, three notations</h1>
+  <p class="lede">Type an expression. Thompson's construction turns it into an NFA, the subset
+  construction turns that into a DFA, and all three accept exactly the same strings. That chain is
+  Theorem 1.54, and you can watch each link of it below.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>The expression</h4>
+          <select id="ex" style="width:auto;max-width:200px">
+            <option value="">examples…</option>
+            <option value="(a|b)*ab">(a∪b)*ab</option>
+            <option value="(0|1)*101(0|1)*">contains 101</option>
+            <option value="b*a*">no "ab" — midterm P1</option>
+            <option value="(0|1)(0|1)*">non-empty binary</option>
+            <option value="a*(b|eps)a*">a*(b∪ε)a*</option>
+            <option value="empty*">∅* — the trap</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <input type="text" id="re" value="(a|b)*ab" spellcheck="false" aria-label="Regular expression" style="font-size:16px">
+          <p class="hint"><code>|</code> or <code>+</code> is union, juxtaposition is concatenation,
+            <code>*</code> is star, <code>eps</code> is ε and <code>empty</code> is ∅.
+            Precedence: star, then concatenation, then union.</p>
+          <p class="err" id="err" hidden></p>
+          <div class="row" style="margin-top:10px">
+            <span class="chip">fully parenthesised</span>
+            <span class="chip lv m" id="canon">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4 id="viewTitle">Thompson NFA</h4>
+          <div class="modebar">
+            <button class="btn sm on" id="vNFA">NFA</button>
+            <button class="btn sm" id="vDFA">determinised DFA</button>
+            <button class="btn sm" id="tidy">tidy</button>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas class="mach" id="cv"></canvas></div>
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Does it match?</h4></div>
+        <div class="panel-bd">
+          <div class="row">
+            <input type="text" id="test" value="aab" spellcheck="false" aria-label="Test string" style="flex:1 1 160px">
+            <span class="chip" id="mres">—</span>
+          </div>
+          <p class="hint">Every string over the alphabet up to length 4, matched ones marked. Compare
+            this with what you <em>meant</em> the expression to say.</p>
+          <div class="row" id="enum" style="gap:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>Parse tree</h4></div>
+        <div class="panel-bd">
+          <p class="hint" style="margin-top:0">Definition 1.52 is inductive, so an expression really is
+            a tree. If this tree is not the one you intended, your brackets are wrong.</p>
+          <pre id="tree" class="m" style="margin:8px 0 0;font-size:12.5px;line-height:1.65;color:var(--ink-2);white-space:pre-wrap"></pre>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Sizes</h4></div>
+        <div class="panel-bd" id="sizes"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Not the same as "regex"</h4></div>
+        <div class="panel-bd" style="font-size:13.5px;color:var(--ink-2)">
+          <p style="margin-top:0">Java, Python and PCRE patterns allow <b>backreferences</b>:
+            <code>(\w+)\1</code> matches exactly the doubled strings <span class="m">ww</span>, which
+            is not a regular language. Those engines cannot compile to a DFA, so they backtrack — and
+            <code>(a+)+b</code> then takes exponential time on <span class="m">aⁿc</span>. That is
+            ReDoS, and it is why Go's and Rust's engines drop backreferences on purpose.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var nfa=null, dfa=null, mach=null, view='nfa';
+function build(){
+  var src = $('re').value;
+  try{
+    var tree = reParse(src);
+    $('err').hidden = true;
+    $('canon').textContent = reShow(tree) || 'ε';
+    var lines = reTreeLines(tree);
+    $('tree').textContent = lines.map(function(l){
+      return (l.d ? '  '.repeat(l.d-1) + '└ ' : '') + l.s; }).join('\n');
+    nfa = parseFA(reToNFA(tree));
+    var sc = subsetConstruct(nfa);
+    dfa = parseFA(sc.spec);
+    show();
+    var s = $('sizes'); s.textContent='';
+    var r = el('div','row');
+    r.appendChild(el('span','chip', 'Σ = {' + (nfa.alphabet.join(', ') || '—') + '}'));
+    r.appendChild(el('span','chip', nfa.states.length + ' NFA states'));
+    r.appendChild(el('span','chip ac', sc.rows.length + ' DFA states'));
+    s.appendChild(r);
+    var p = el('p','hint');
+    p.innerHTML = 'Thompson always produces at most <b>2×(operators + symbols)</b> states and lots of '
+      + 'ε-moves; the subset construction then collapses them. Neither machine is minimal.';
+    s.appendChild(p);
+    match(); enumerate();
+  }catch(e){
+    $('err').hidden = false; $('err').textContent = e.message;
+  }
+}
+function show(){
+  var fa = view==='nfa' ? nfa : dfa;
+  $('viewTitle').textContent = view==='nfa' ? 'Thompson NFA' : 'Determinised DFA';
+  $('legend').textContent = view==='nfa'
+    ? 'One start, one accept, and a great many ε-moves — Thompson never merges anything, which is exactly why it is easy to prove correct.'
+    : 'Each state here is a SET of NFA states. Names came from the subset construction.';
+  mach.setModel(faToModel(fa));
+  mach.arrange();
+  $('vNFA').classList.toggle('on', view==='nfa');
+  $('vDFA').classList.toggle('on', view==='dfa');
+}
+function match(){
+  var w = $('test').value.replace(/\s+/g,'');
+  var ok = dfa && faAccepts(dfa, w);
+  var c = $('mres');
+  c.textContent = (w===''?'ε':w) + (ok ? '  ✓ matched' : '  ✗ not matched');
+  c.className = 'chip ' + (ok ? 'ac' : 'bd');
+}
+function enumerate(){
+  var host = $('enum'); host.textContent='';
+  if(!nfa.alphabet.length){ host.appendChild(el('span','hint','No symbols in this expression.')); return; }
+  allStrings(nfa.alphabet, 4).slice(0,400).forEach(function(w){
+    var ok = faAccepts(dfa, w);
+    var c = el('span','chip'+(ok?' ac':''), w===''?'ε':w);
+    if(!ok) c.style.opacity='.45';
+    host.appendChild(c);
+  });
+}
+document.addEventListener('DOMContentLoaded', function(){
+  mach = new Machine($('cv'), {});
+  mach.mode = 'move';
+  $('re').addEventListener('input', build);
+  $('test').addEventListener('input', match);
+  $('vNFA').addEventListener('click', function(){ view='nfa'; show(); });
+  $('vDFA').addEventListener('click', function(){ view='dfa'; show(); });
+  $('tidy').addEventListener('click', function(){ mach.arrange(); });
+  $('ex').addEventListener('change', function(){ if(!this.value) return;
+    $('re').value = this.value; this.value=''; build(); });
+  build();
+});
+</script>
+</body></html>

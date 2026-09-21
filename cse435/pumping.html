@@ -1,0 +1,681 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>The pumping duel · CSE 435</title><meta name="description" content="The pumping lemma as a two-player game, for regular and for context-free languages, against an adversary that always plays its best division."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=Spectral:wght@500;600&display=swap"><style>/* ============ CSE 435 lab — design tokens ============ */
+:root{
+  --bg:#F4F7F6; --surface:#FFFFFF; --surface-2:#EAF0EE; --surface-3:#DCE5E2;
+  --ink:#0F1A18; --ink-2:#465752; --ink-3:#74857F;
+  --rule:#D1DBD7; --rule-2:#B5C3BE;
+  --accent:#0E6A55; --accent-ink:#FFFFFF; --accent-soft:#D7E9E3;
+  --live:#B25A02; --live-soft:#F8E7D3;          /* the "current / active" colour */
+  --ok:#0E6A55; --ok-soft:#D7E9E3;
+  --bad:#A3382A; --bad-soft:#F6E2DE;
+  --x:#35618F; --x-soft:#E0EAF4;
+  --y:#B25A02; --y-soft:#F8E7D3;
+  --z:#75478E; --z-soft:#EFE3F4;
+  --shadow:0 1px 2px rgba(15,26,24,.05), 0 10px 28px -20px rgba(15,26,24,.45);
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:Spectral,Georgia,"Times New Roman",serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+    --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+    --rule:#243430; --rule-2:#33463F;
+    --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+    --live:#F0A551; --live-soft:#33240F;
+    --ok:#4FC9AC; --ok-soft:#12302A;
+    --bad:#EC8871; --bad-soft:#331A15;
+    --x:#8DB4E4; --x-soft:#182836;
+    --y:#F0A551; --y-soft:#33240F;
+    --z:#C49CDB; --z-soft:#291E34;
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0B1413; --surface:#111C1A; --surface-2:#182623; --surface-3:#22332F;
+  --ink:#E6EFEB; --ink-2:#A4B7B1; --ink-3:#758783;
+  --rule:#243430; --rule-2:#33463F;
+  --accent:#4FC9AC; --accent-ink:#052019; --accent-soft:#12302A;
+  --live:#F0A551; --live-soft:#33240F;
+  --ok:#4FC9AC; --ok-soft:#12302A;
+  --bad:#EC8871; --bad-soft:#331A15;
+  --x:#8DB4E4; --x-soft:#182836;
+  --y:#F0A551; --y-soft:#33240F;
+  --z:#C49CDB; --z-soft:#291E34;
+  --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 28px -20px rgba(0,0,0,.9);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:2px}
+
+/* ---------- nav ---------- */
+.nav{
+  position:sticky; top:0; z-index:50; background:var(--surface); border-bottom:1px solid var(--rule);
+  display:flex; align-items:center; gap:14px; padding:0 18px; flex-wrap:wrap;
+}
+.nav-brand{
+  font-family:var(--mono); font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--ink); text-decoration:none; padding:12px 0; font-weight:600; white-space:nowrap;
+}
+.nav-brand span{color:var(--accent)}
+.nav-links{display:flex; gap:2px; flex-wrap:wrap; flex:1; min-width:0}
+.nav-links a{
+  font-size:13px; color:var(--ink-2); text-decoration:none; padding:11px 9px; border-bottom:2px solid transparent;
+}
+.nav-links a:hover{color:var(--ink)}
+.nav-links a.on{color:var(--accent); border-bottom-color:var(--accent); font-weight:600}
+.theme-btn{
+  background:none; border:1px solid var(--rule); color:var(--ink-2); border-radius:3px;
+  font-family:var(--mono); font-size:11px; padding:4px 9px; cursor:pointer; white-space:nowrap;
+}
+.theme-btn:hover{color:var(--ink); border-color:var(--rule-2)}
+
+/* ---------- page shell ---------- */
+.wrap{max-width:1080px; margin:0 auto; padding-inline:18px; padding-block:26px 64px}
+.wrap.narrow{max-width:760px}
+.eyebrow{
+  font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--ink-3); margin:0 0 8px;
+}
+h1{font-family:var(--serif); font-weight:600; font-size:clamp(28px,5.5vw,40px); line-height:1.08;
+   letter-spacing:-.015em; margin:0; text-wrap:balance}
+h2{font-family:var(--serif); font-weight:600; font-size:22px; margin:34px 0 10px; letter-spacing:-.01em}
+h3{font-size:15px; margin:22px 0 6px; font-weight:600}
+p{margin:10px 0; max-width:68ch}
+.lede{color:var(--ink-2); font-size:16px; border-left:2px solid var(--accent); padding-left:14px; margin-top:12px}
+code,kbd{font-family:var(--mono); font-size:.9em; background:var(--surface-2); padding:1px 5px; border-radius:3px}
+.m{font-family:var(--mono)}
+
+/* ---------- panels ---------- */
+.panel{background:var(--surface); border:1px solid var(--rule); border-radius:5px; box-shadow:var(--shadow)}
+.panel-hd{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:9px 13px; border-bottom:1px solid var(--rule); background:var(--surface-2);
+  border-radius:5px 5px 0 0;
+}
+.panel-hd h4{margin:0; font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; color:var(--ink-3); font-weight:400}
+.panel-bd{padding:13px}
+.lab{display:grid; grid-template-columns:1fr 340px; gap:16px; align-items:start; margin-top:18px}
+@media (max-width:900px){ .lab{grid-template-columns:1fr} }
+.side{display:flex; flex-direction:column; gap:16px}
+
+/* ---------- controls ---------- */
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.btn{
+  font-family:var(--sans); font-size:13px; font-weight:500; background:var(--surface-2); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:6px 11px; cursor:pointer;
+  transition:background .1s,border-color .1s;
+}
+.btn:hover:not(:disabled){background:var(--surface-3)}
+.btn.pri{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn.pri:hover:not(:disabled){filter:brightness(1.1)}
+.btn.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600}
+.btn:disabled{opacity:.42; cursor:not-allowed}
+.btn.sm{font-size:12px; padding:4px 8px}
+input[type=text],textarea,select{
+  font-family:var(--mono); font-size:13px; background:var(--bg); color:var(--ink);
+  border:1px solid var(--rule-2); border-radius:3px; padding:7px 9px; width:100%;
+}
+textarea{line-height:1.5; resize:vertical}
+input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent)}
+label.fld{display:block; font-family:var(--mono); font-size:10.5px; letter-spacing:.12em;
+  text-transform:uppercase; color:var(--ink-3); margin:0 0 4px}
+.hint{font-size:12px; color:var(--ink-3); margin:6px 0 0}
+.err{font-size:12.5px; color:var(--bad); font-weight:500; margin:6px 0 0; font-family:var(--mono)}
+
+/* ---------- tape / string cells ---------- */
+.cells{display:flex; flex-wrap:wrap; gap:3px; align-items:center}
+.cell{
+  font-family:var(--mono); font-size:15px; font-weight:600; min-width:23px; height:29px; padding:0 3px;
+  display:flex; align-items:center; justify-content:center; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); border-bottom:3px solid transparent;
+}
+.cell.done{opacity:.45}
+.cell.now{background:var(--live-soft); color:var(--live); border-bottom-color:var(--live)}
+.cell.sx{background:var(--x-soft); color:var(--x); border-bottom-color:var(--x)}
+.cell.sy{background:var(--y-soft); color:var(--y); border-bottom-color:var(--y)}
+.cell.sz{background:var(--z-soft); color:var(--z); border-bottom-color:var(--z)}
+.cell.gap{margin-left:8px}
+
+/* ---------- verdict ---------- */
+.verdict{border:1px solid; border-radius:4px; padding:10px 13px; font-size:14px}
+.verdict.ok{background:var(--ok-soft); border-color:var(--ok); color:var(--ok)}
+.verdict.bad{background:var(--bad-soft); border-color:var(--bad); color:var(--bad)}
+.verdict.idle{background:var(--surface-2); border-color:var(--rule-2); color:var(--ink-2)}
+.verdict b{color:inherit}
+
+/* ---------- chips / tables ---------- */
+.chip{font-family:var(--mono); font-size:12px; padding:3px 8px; border-radius:2px;
+  background:var(--surface-2); color:var(--ink-2); white-space:nowrap; display:inline-block}
+.chip.ac{background:var(--accent-soft); color:var(--accent)}
+.chip.lv{background:var(--live-soft); color:var(--live)}
+.chip.bd{background:var(--bad-soft); color:var(--bad)}
+.tblwrap{overflow-x:auto}
+table.t{border-collapse:collapse; font-family:var(--mono); font-size:12.5px; width:100%}
+table.t th,table.t td{border:1px solid var(--rule); padding:5px 9px; text-align:left; white-space:nowrap}
+table.t th{background:var(--surface-2); color:var(--ink-3); font-weight:600; font-size:11px;
+  letter-spacing:.08em; text-transform:uppercase}
+table.t tr.hl td{background:var(--live-soft)}
+table.t td.acc{color:var(--accent); font-weight:600}
+
+/* ---------- canvas ---------- */
+.canvas-wrap{position:relative; background:var(--bg); border-radius:0 0 5px 5px; overflow:hidden}
+canvas.mach{display:block; width:100%; height:420px; touch-action:none; cursor:crosshair}
+.modebar{display:flex; gap:4px; flex-wrap:wrap}
+.legend{font-size:12px; color:var(--ink-3); padding:8px 13px; border-top:1px solid var(--rule)}
+
+/* ---------- cards on the hub ---------- */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; margin-top:16px}
+.card{
+  display:block; text-decoration:none; color:inherit; background:var(--surface);
+  border:1px solid var(--rule); border-radius:5px; padding:15px; transition:border-color .12s, transform .12s;
+}
+.card:hover{border-color:var(--accent); transform:translateY(-1px)}
+.card .k{font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent)}
+.card .t{font-family:var(--serif); font-size:19px; font-weight:600; margin:5px 0 4px}
+.card .d{font-size:13.5px; color:var(--ink-2); margin:0}
+
+details.more{border-top:1px solid var(--rule); margin-top:26px; padding-top:14px}
+details.more summary{cursor:pointer; font-family:var(--mono); font-size:11px; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--ink-3); list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸ "; color:var(--accent)}
+details.more[open] summary::before{content:"▾ "}
+details.more .in{padding-top:10px; color:var(--ink-2); font-size:14px; max-width:68ch}
+
+@media (prefers-reduced-motion:reduce){ *{transition:none !important; animation:none !important} }
+</style><script>/* ---------- theme ---------- */
+(function(){
+  var KEY='cse435-theme';
+  function apply(t){ if(t) document.documentElement.setAttribute('data-theme',t);
+                     else document.documentElement.removeAttribute('data-theme'); }
+  try{ var saved=localStorage.getItem(KEY); if(saved) apply(saved); }catch(e){}
+  window.cycleTheme=function(){
+    var cur=document.documentElement.getAttribute('data-theme');
+    var next = cur==='dark' ? 'light' : (cur==='light' ? null : 'dark');
+    apply(next);
+    try{ next?localStorage.setItem(KEY,next):localStorage.removeItem(KEY); }catch(e){}
+    var b=document.getElementById('themeBtn');
+    if(b) b.textContent = next===null ? 'theme: auto' : 'theme: '+next;
+    window.dispatchEvent(new Event('themechange'));
+  };
+  document.addEventListener('DOMContentLoaded',function(){
+    var b=document.getElementById('themeBtn');
+    if(b){ var cur=document.documentElement.getAttribute('data-theme');
+           b.textContent = cur ? 'theme: '+cur : 'theme: auto';
+           b.addEventListener('click',window.cycleTheme); }
+  });
+})();
+/* ---------- tiny helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls;
+  if(txt!==undefined)e.textContent=txt; return e; }
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function setCells(host,str,opts){
+  opts=opts||{}; host.textContent='';
+  if(!str.length){ var e=el('span','chip','ε (empty string)'); host.appendChild(e); return; }
+  for(var i=0;i<str.length;i++){
+    var c=el('span','cell',str[i]);
+    if(opts.now===i) c.className='cell now';
+    else if(opts.done!==undefined && i<opts.done) c.className='cell done';
+    if(opts.classes && opts.classes[i]) c.className='cell '+opts.classes[i];
+    host.appendChild(c);
+  }
+}
+</script></head><body>
+<nav class="nav"><a class="nav-brand" href="index.html">CSE&nbsp;435 <span>lab</span></a><div class="nav-links"><a href="index.html">Home</a><a href="dfa.html">DFA</a><a href="nfa.html">NFA</a><a href="regex.html">Regex</a><a href="pumping.html" class="on">Pumping</a><a href="cfg.html">CFG</a><a href="pda.html">PDA</a><a href="tm.html">Turing</a><a href="complexity.html">P vs NP</a></div><button class="theme-btn" id="themeBtn" type="button">theme</button></nav>
+<style>
+.ladder{border:1px solid var(--rule);border-radius:5px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden;margin-top:18px}
+.step{display:grid;grid-template-columns:96px 1fr;border-top:1px solid var(--rule)}
+.step:first-child{border-top:none}
+.step.locked{opacity:.42}
+.gut{background:var(--surface-2);border-right:1px solid var(--rule);padding:14px 8px;display:flex;
+  flex-direction:column;align-items:center;gap:6px;text-align:center}
+.sym{font-family:var(--mono);font-size:17px;font-weight:600}
+.who{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px;border-radius:2px}
+.adv .sym{color:var(--bad)} .adv .who{background:var(--bad-soft);color:var(--bad)}
+.you .sym{color:var(--accent)} .you .who{background:var(--accent-soft);color:var(--accent)}
+.bd2{padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.bd2 p{margin:0;color:var(--ink-2);font-size:14px;max-width:none}
+.pv{font-family:var(--mono);font-size:24px;font-weight:600;color:var(--bad);background:var(--bad-soft);
+  padding:2px 13px;border-radius:3px}
+.stepper{display:flex;border:1px solid var(--rule-2);border-radius:3px;overflow:hidden}
+.stepper button{background:var(--surface-2);border:none;color:var(--ink);width:34px;height:34px;font-size:17px;cursor:pointer}
+.stepper .iv{font-family:var(--mono);font-weight:600;font-size:16px;min-width:46px;text-align:center;
+  display:flex;align-items:center;justify-content:center;background:var(--surface)}
+.board{background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:11px}
+.board .bl{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);display:block;margin-bottom:7px}
+.proof{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--accent);
+  border-radius:4px;padding:15px 17px;margin-top:16px}
+.proof p{font-family:var(--serif);font-size:16px;line-height:1.7;margin:0;max-width:64ch}
+.modeswitch{display:inline-flex;border:1px solid var(--rule-2);border-radius:4px;overflow:hidden;margin-top:14px}
+.modeswitch button{background:var(--surface);border:none;color:var(--ink-2);padding:8px 16px;cursor:pointer;
+  font-family:var(--sans);font-size:13.5px;font-weight:500}
+.modeswitch button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">Weeks 03 and 05–06 · Sipser 1.4 and 2.3</p>
+  <h1>The pumping duel</h1>
+  <p class="lede">The lemma is a stack of alternating quantifiers, and alternating quantifiers are a
+  <b>two-player game</b>. The adversary moves first and third; you move second and fourth. Win, and
+  the language is not regular — or not context-free.</p>
+
+  <div class="modeswitch" role="group" aria-label="Which lemma">
+    <button id="mRL" class="on">regular · s = xyz</button>
+    <button id="mCF">context-free · s = uvxyz</button>
+  </div>
+
+  <div style="margin-top:16px">
+    <div class="row" style="margin-bottom:8px">
+      <span class="chip">choose the language A</span>
+      <button class="btn sm" id="reveal">reveal the answer</button>
+    </div>
+    <div class="row" id="langs"></div>
+    <div id="verdictLine" class="hint" hidden style="margin-top:8px"></div>
+  </div>
+
+  <div class="ladder">
+    <div class="step adv" id="s1">
+      <div class="gut"><span class="sym" id="q1">∃p</span><span class="who">adversary</span></div>
+      <div class="bd2">
+        <p>The adversary claims A is well-behaved, so it hands you a pumping length. You do not choose
+          it — your argument has to survive whatever it names.</p>
+        <div class="row"><span class="pv" id="pv">—</span>
+          <button class="btn sm" id="reroll">reroll p</button></div>
+      </div>
+    </div>
+    <div class="step you" id="s2">
+      <div class="gut"><span class="sym">∀s</span><span class="who">you</span></div>
+      <div class="bd2">
+        <p>Name a string <code>s ∈ A</code> with <code>|s| ≥ p</code>. Write it in terms of
+          <code>p</code> so the same choice survives a reroll.</p>
+        <div class="row">
+          <input type="text" id="sIn" spellcheck="false" aria-label="Your string s" style="flex:1 1 200px">
+          <button class="btn pri" id="commit">commit s</button>
+        </div>
+        <p class="hint" id="sHint"></p>
+        <p class="err" id="sErr" hidden></p>
+        <div class="board" id="b2" hidden><span class="bl">s</span>
+          <div class="cells" id="c2"></div><div class="row" id="l2" style="margin-top:8px"></div></div>
+      </div>
+    </div>
+    <div class="step adv locked" id="s3">
+      <div class="gut"><span class="sym" id="q3">∃xyz</span><span class="who">adversary</span></div>
+      <div class="bd2">
+        <p id="p3"></p>
+        <div class="row"><button class="btn" id="cut" disabled style="background:var(--bad);border-color:var(--bad);color:#fff">let the adversary cut</button></div>
+        <div class="board" id="b3" hidden><span class="bl" id="bl3">s = x y z</span>
+          <div class="cells" id="c3"></div><div class="row" id="l3" style="margin-top:8px"></div></div>
+      </div>
+    </div>
+    <div class="step you locked" id="s4">
+      <div class="gut"><span class="sym">∀i</span><span class="who">you</span></div>
+      <div class="bd2">
+        <p id="p4"></p>
+        <div class="row">
+          <div class="stepper"><button id="iDown" aria-label="decrease i">−</button>
+            <span class="iv" id="iv">2</span><button id="iUp" aria-label="increase i">+</button></div>
+          <button class="btn pri" id="pump" disabled>pump</button>
+        </div>
+        <div class="board" id="b4" hidden><span class="bl" id="bl4">xy²z</span>
+          <div class="cells" id="c4"></div><div class="row" id="l4" style="margin-top:8px"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="verdict idle" id="res" style="margin-top:16px">
+    <b id="resT">Round in progress.</b> <span id="resX">Commit a string, let the adversary cut it, then pump.</span>
+    <div class="row" style="margin-top:9px"><button class="btn sm" id="again" hidden>new round</button></div>
+  </div>
+
+  <div class="proof" id="proofBox" hidden>
+    <span class="bl m" style="font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3)">the same round, written as a proof</span>
+    <p id="proofBody" style="margin-top:8px"></p>
+  </div>
+
+  <details class="more">
+    <summary>How the adversary plays, and why that matters</summary>
+    <div class="in">
+      <p>It is not random. It enumerates <em>every</em> legal division and searches for one that no
+      <span class="m">i ≤ 8</span> defeats. So when you win, you have shown that no division works —
+      which is exactly the quantifier the proof needs, and exactly the step students skip.</p>
+      <p>One language in each list is well-behaved. You will fight it and lose every cut. That is the
+      lesson the one-way direction never lands on a slide: failing to pump proves nothing at all, and
+      the lemma can never certify that a language <em>is</em> regular or context-free.</p>
+      <p>The input accepts arithmetic in exponents — <span class="m">a^p</span>,
+      <span class="m">a^{2p+1}</span>, <span class="m">0^{p*p}</span> — so a choice written in terms of
+      <span class="m">p</span> survives a reroll while a literal string dies the moment p changes.
+      Reroll in front of the class before anyone commits.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+function cnt(w,c){ var n=0; for(var i=0;i<w.length;i++) if(w[i]===c) n++; return n; }
+function isSq(n){ var r=Math.round(Math.sqrt(n)); return r*r===n; }
+function blocks(w,order){ // w must be a^i b^j c^k in that order; returns counts or null
+  var re = new RegExp('^('+order[0]+'*)('+order[1]+'*)('+order[2]+'*)$');
+  var m = re.exec(w); return m ? [m[1].length,m[2].length,m[3].length] : null;
+}
+var LANGS = {
+ rl: [
+  {n:'A = { 0ⁿ1ⁿ | n ≥ 0 }', al:['0','1'], good:false, seed:'0^p1^p',
+   m:function(w){ return /^0*1*$/.test(w) && cnt(w,'0')===cnt(w,'1'); },
+   hint:'Try <code>0^p1^p</code>, or a literal like <code>000111</code> to watch it die on a reroll.',
+   why:'Not regular. Finite state cannot remember how many 0s went past.',
+   key:'Because |xy| ≤ p and s begins with p 0s, y sits entirely inside the run of 0s. Pumping it changes the number of 0s and leaves the 1s alone.'},
+  {n:'B = { w | #0(w) = #1(w) }', al:['0','1'], good:false, seed:'0^p1^p',
+   m:function(w){ return cnt(w,'0')===cnt(w,'1'); },
+   hint:'Order is free here, but <code>0^p1^p</code> still pins the adversary down.',
+   why:'Not regular — the same counting obstruction, and A = B ∩ 0*1* gives a second proof.',
+   key:'Because |xy| ≤ p, y consists only of 0s, so pumping breaks the balance.'},
+  {n:'C = { ww | w ∈ {0,1}* }', al:['0','1'], good:false, seed:'0^p10^p1',
+   m:function(w){ return w.length%2===0 && w.slice(0,w.length/2)===w.slice(w.length/2); },
+   hint:'A careless <code>0^{2p}</code> is pumpable. <code>0^p10^p1</code> is the choice that works.',
+   why:'Not regular, and not context-free either — you meet it again in the other mode.',
+   key:'Because |xy| ≤ p, y lies in the first block of 0s, so pumping desynchronises the halves.'},
+  {n:'D = { 0ⁿ | n is a square }', al:['0'], good:false, seed:'0^{p*p}',
+   m:function(w){ return /^0*$/.test(w) && isSq(w.length); },
+   hint:'Exponents take arithmetic: <code>0^{p*p}</code>, <code>0^{2p+1}</code>.',
+   why:'Not regular. Gaps between consecutive squares grow without bound.',
+   key:'With |s| = p² and 0 < |y| ≤ p, the string xy²z has length strictly between p² and (p+1)², so it is not a square.'},
+  {n:'E = { 0ⁿ1ᵐ | n > m ≥ 0 }', al:['0','1'], good:false, seed:'0^{p+1}1^p',
+   m:function(w){ if(!/^0*1*$/.test(w)) return false; return cnt(w,'0') > cnt(w,'1'); },
+   hint:'Midterm P3 shape. One value of i finishes it — and it is not 2.',
+   why:'Not regular. Pumping UP keeps you inside; only pumping down escapes.',
+   key:'Because |xy| ≤ p, y is a non-empty block of 0s, so removing it drops the number of 0s to at most the number of 1s.'},
+  {n:'F = { w | even number of 0s }', al:['0','1'], good:true, seed:'0^{2p}1^p',
+   m:function(w){ return cnt(w,'0')%2===0; },
+   hint:'Play it seriously, and keep the count of 0s even. If you never win, ask what that proves.',
+   why:'Regular — a two-state DFA decides it. No s can ever win, and that is the point.', key:''}
+ ],
+ cf: [
+  {n:'A = { aⁿbⁿcⁿ | n ≥ 0 }', al:['a','b','c'], good:false, seed:'a^pb^pc^p',
+   m:function(w){ var b=blocks(w,['a','b','c']); return !!b && b[0]===b[1] && b[1]===b[2]; },
+   hint:'The canonical one. <code>a^pb^pc^p</code>.',
+   why:'Not context-free. A stack can match two blocks, never three.',
+   key:'Because |vxy| ≤ p, the window vxy cannot touch both the a-block and the c-block, so pumping changes at most two of the three counts.'},
+  {n:'B = { aⁱbʲcᵏ | 0 ≤ i < j < k }', al:['a','b','c'], good:false, seed:'a^pb^{p+1}c^{p+2}',
+   m:function(w){ var b=blocks(w,['a','b','c']); return !!b && b[0]<b[1] && b[1]<b[2]; },
+   hint:'Midterm P5. Take <code>a^pb^{p+1}c^{p+2}</code> — then one case pumps up and one pumps down.',
+   why:'Not context-free.',
+   key:'Because |vxy| ≤ p and the b-block is longer than p, vxy cannot contain both an a and a c, so one of the two chained inequalities must break.'},
+  {n:'C = { ww | w ∈ {0,1}* }', al:['0','1'], good:false, seed:'0^p1^p0^p1^p',
+   m:function(w){ return w.length%2===0 && w.slice(0,w.length/2)===w.slice(w.length/2); },
+   hint:'<code>0^p1^p0^p1^p</code>. Anything simpler is pumpable.',
+   why:'Not context-free — a stack reverses what it stores, so it can match ww^R but never ww.',
+   key:'With s = 0^p1^p0^p1^p the window vxy is too short to reach the matching part of the other half, so pumping breaks the equality of the halves.'},
+  {n:'D = { 0ᵐ1ⁿ0ᵏ | k = mn }', al:['0','1'], good:false, seed:'0^p1^p0^{p*p}',
+   m:function(w){ var b=blocks(w,['0','1','0']); if(!b) return false;
+                  var mm=/^(0*)(1*)(0*)$/.exec(w); return !!mm && mm[3].length === mm[1].length*mm[2].length; },
+   hint:'Multiplication, not addition. <code>0^p1^p0^{p*p}</code>.',
+   why:'Not context-free. Pumping changes the factors linearly and the product quadratically.', key:''},
+  {n:'E = { aⁿbⁿ | n ≥ 0 }', al:['a','b'], good:true, seed:'a^pb^p',
+   m:function(w){ var mm=/^(a*)(b*)$/.exec(w); return !!mm && mm[1].length===mm[2].length; },
+   hint:'You proved this one non-regular in the other mode. Does that help you here?',
+   why:'Context-free — a PDA decides it with one stack. Non-regular and context-free are different claims, and this is the language that separates them.', key:''},
+  {n:'F = { aⁱbʲcᵏ | i > j > k ≥ 0 }', al:['a','b','c'], good:false, seed:'a^{p+2}b^{p+1}c^p',
+   m:function(w){ var b=blocks(w,['a','b','c']); return !!b && b[0]>b[1] && b[1]>b[2]; },
+   hint:'Version B of the midterm. Mirror of language B above.',
+   why:'Not context-free.',
+   key:'Because |vxy| ≤ p the window cannot span the a-block and the c-block, so one of the two strict inequalities must fail.'}
+ ]
+};
+
+/* ---- exponent arithmetic over p ---- */
+function evalExpr(src,p){
+  var t=[],i=0,s=src;
+  while(i<s.length){ var c=s[i];
+    if(/\s/.test(c)){i++;continue;}
+    if(/[0-9]/.test(c)){ var n=''; while(i<s.length&&/[0-9]/.test(s[i])) n+=s[i++]; t.push({k:'n',v:+n}); continue; }
+    if(c==='p'){ t.push({k:'p'}); i++; continue; }
+    if('+-*()'.indexOf(c)>=0){ t.push({k:c}); i++; continue; }
+    return null; }
+  var q=0;
+  function pk(){ return t[q]; }
+  function sf(){ var x=pk(); return !!x && (x.k==='n'||x.k==='p'||x.k==='('); }
+  function fac(){ var x=pk(); if(!x) return null;
+    if(x.k==='n'){q++;return x.v;} if(x.k==='p'){q++;return p;}
+    if(x.k==='('){ q++; var v=ex(); if(v===null) return null; if(!pk()||pk().k!==')') return null; q++; return v; }
+    return null; }
+  function tm(){ var v=fac(); if(v===null) return null;
+    for(;;){ if(pk()&&pk().k==='*'){ q++; var r=fac(); if(r===null) return null; v*=r; }
+             else if(sf()){ var r2=fac(); if(r2===null) return null; v*=r2; } else break; } return v; }
+  function ex(){ var v=tm(); if(v===null) return null;
+    while(pk()&&(pk().k==='+'||pk().k==='-')){ var o=pk().k; q++; var r=tm(); if(r===null) return null;
+      v = o==='+'? v+r : v-r; } return v; }
+  var out=ex(); if(out===null||q!==t.length) return null; return Math.trunc(out);
+}
+function parseSpec(spec,p,alpha){
+  var out='',i=0;
+  while(i<spec.length){ var c=spec[i];
+    if(/\s/.test(c)){i++;continue;}
+    if(alpha.indexOf(c)<0) return {ok:false,e:'“'+c+'” is not in the alphabet { '+alpha.join(', ')+' }.'};
+    i++; var n=1;
+    if(spec[i]==='^'){ i++; var src='';
+      if(spec[i]==='('||spec[i]==='{'){ var cl = spec[i]==='('?')':'}'; i++;
+        while(i<spec.length&&spec[i]!==cl) src+=spec[i++];
+        if(spec[i]!==cl) return {ok:false,e:'An exponent bracket is never closed.'}; i++; }
+      else { var ch=spec[i]; if(ch==='p'||/[0-9]/.test(ch)){ src=ch; i++; }
+             else return {ok:false,e:'After ^ write p, one digit, or braces — as in 0^{2p+1}.'}; }
+      var v=evalExpr(src,p);
+      if(v===null) return {ok:false,e:'Could not read the exponent “'+src+'”.'};
+      if(v<0) return {ok:false,e:'Exponent “'+src+'” is negative when p = '+p+'.'};
+      n=v; }
+    out += c.repeat(n);
+    if(out.length>300) return {ok:false,e:'Longer than 300 symbols — pick something the class can read.'}; }
+  return {ok:true,v:out};
+}
+
+var IMAX = 8;
+var st = { mode:'rl', lang:null, p:5, spec:'', s:'', cut:null, i:2, phase:2, rev:false };
+
+function beats(L,pre,rep,post){ // generic: string is pre + rep(i) + post, rep is a function of i
+  var w=[]; for(var i=0;i<=IMAX;i++){ if(i===1) continue;
+    var str = rep(i); if(str.length>3000) break; if(!L.m(str)) w.push(i); } return w;
+}
+function rlSplits(s,p){ var r=[],lim=Math.min(p,s.length);
+  for(var xl=0;xl<lim;xl++) for(var yl=1;xl+yl<=lim;yl++) r.push({xl:xl,yl:yl}); return r; }
+function cfSplits(s,p){ var r=[],n=s.length;
+  for(var a=0;a<n;a++) for(var d=a+1;d<=Math.min(n,a+p);d++)
+    for(var b=a;b<=d;b++) for(var c=b;c<=d;c++){
+      if((b-a)+(d-c)===0) continue; r.push({a:a,b:b,c:c,d:d}); }
+  return r; }
+function rlPump(s,cut,i){ var x=s.slice(0,cut.xl),y=s.slice(cut.xl,cut.xl+cut.yl),z=s.slice(cut.xl+cut.yl);
+  return x+y.repeat(i)+z; }
+function cfPump(s,cut,i){ var u=s.slice(0,cut.a),v=s.slice(cut.a,cut.b),x=s.slice(cut.b,cut.c),
+  y=s.slice(cut.c,cut.d),z=s.slice(cut.d); return u+v.repeat(i)+x+y.repeat(i)+z; }
+function chooseCut(L,s,p){
+  var list = st.mode==='rl' ? rlSplits(s,p) : cfSplits(s,p);
+  var pump = st.mode==='rl' ? rlPump : cfPump, best=null;
+  for(var k=0;k<list.length;k++){
+    var cut=list[k];
+    var wins = beats(L,null,function(i){ return pump(s,cut,i); });
+    var cand = {cut:cut,n:wins.length,first:wins[0]};
+    if(!best || cand.n<best.n) best=cand;
+    if(best.n===0) break;
+  }
+  return best;
+}
+
+function langButtons(){
+  var host=$('langs'); host.textContent='';
+  LANGS[st.mode].forEach(function(L,i){
+    var b=el('button','btn sm'+(L===st.lang?' on':''),L.n);
+    b.addEventListener('click',function(){ st.lang=L; st.rev=false; $('verdictLine').hidden=true;
+      $('reveal').textContent='reveal the answer'; rollP(); reset(false); langButtons(); });
+    host.appendChild(b);
+  });
+}
+function rollP(){ var hi = (st.lang && (st.lang.seed.indexOf('p*p')>=0)) ? 4 : (st.mode==='cf'?5:7);
+  var v; do{ v = 2+Math.floor(Math.random()*(hi-1)); }while(v===st.p && hi>2); st.p=v;
+  $('pv').textContent='p = '+st.p; }
+function reset(keep){
+  st.cut=null; st.i=2; $('iv').textContent='2';
+  $('b2').hidden=true; $('b3').hidden=true; $('b4').hidden=true;
+  $('sErr').hidden=true; $('proofBox').hidden=true; $('again').hidden=true;
+  $('res').className='verdict idle'; $('resT').textContent='Round in progress.';
+  $('resX').textContent='Commit a string, let the adversary cut it, then pump.';
+  if(!keep) $('sIn').value = st.lang.seed;
+  $('sHint').innerHTML = st.lang.hint + ' Alphabet Σ = { '+st.lang.al.join(', ')+' }.';
+  phase(2); preview();
+}
+function phase(n){
+  st.phase=n;
+  $('s3').classList.toggle('locked',n<3); $('s4').classList.toggle('locked',n<4);
+  $('cut').disabled = n!==3; $('pump').disabled = n!==4;
+  $('reroll').disabled = n>2; $('commit').disabled = n>2; $('sIn').disabled = n>2;
+}
+function drawCells(host,s,cut,ip){
+  host.textContent='';
+  if(!s.length){ host.appendChild(el('span','chip','ε (the empty string)')); return; }
+  function add(ch,cls,gap){ var d=el('span','cell'+(cls?' '+cls:'')+(gap?' gap':''),ch); host.appendChild(d); }
+  if(!cut){ for(var i=0;i<s.length;i++) add(s[i],'',false); return; }
+  if(st.mode==='rl'){
+    var x=s.slice(0,cut.xl),y=s.slice(cut.xl,cut.xl+cut.yl),z=s.slice(cut.xl+cut.yl);
+    for(var a=0;a<x.length;a++) add(x[a],'',false);
+    var reps = ip===undefined?1:ip;
+    for(var r=0;r<reps;r++) for(var b=0;b<y.length;b++) add(y[b],'sy', b===0&&(r>0||x.length>0));
+    for(var c=0;c<z.length;c++) add(z[c],'', c===0);
+  } else {
+    var u=s.slice(0,cut.a),v=s.slice(cut.a,cut.b),xx=s.slice(cut.b,cut.c),
+        yy=s.slice(cut.c,cut.d),zz=s.slice(cut.d);
+    var reps2 = ip===undefined?1:ip;
+    for(var i1=0;i1<u.length;i1++) add(u[i1],'',false);
+    for(var r2=0;r2<reps2;r2++) for(var i2=0;i2<v.length;i2++) add(v[i2],'sx', i2===0);
+    for(var i3=0;i3<xx.length;i3++) add(xx[i3],'', i3===0);
+    for(var r3=0;r3<reps2;r3++) for(var i4=0;i4<yy.length;i4++) add(yy[i4],'sy', i4===0);
+    for(var i5=0;i5<zz.length;i5++) add(zz[i5],'', i5===0);
+  }
+}
+function drawLegend(host,cut,s,extra){
+  host.textContent='';
+  function chip(cls,t){ host.appendChild(el('span','chip'+(cls?' '+cls:''),t)); }
+  if(cut){
+    if(st.mode==='rl'){
+      var x=s.slice(0,cut.xl),y=s.slice(cut.xl,cut.xl+cut.yl),z=s.slice(cut.xl+cut.yl);
+      chip('','x = '+(x||'ε')); chip('lv','y = '+(y||'ε')); chip('','z = '+(z||'ε'));
+      chip('','|y| = '+y.length); chip('','|xy| = '+(x.length+y.length)+' ≤ p = '+st.p);
+    } else {
+      var u=s.slice(0,cut.a),v=s.slice(cut.a,cut.b),xx=s.slice(cut.b,cut.c),
+          yy=s.slice(cut.c,cut.d),zz=s.slice(cut.d);
+      chip('','u = '+(u||'ε')); chip('ac','v = '+(v||'ε')); chip('','x = '+(xx||'ε'));
+      chip('lv','y = '+(yy||'ε')); chip('','z = '+(zz||'ε'));
+      chip('','|vy| = '+(v.length+yy.length)); chip('','|vxy| = '+(cut.d-cut.a)+' ≤ p = '+st.p);
+    }
+  }
+  if(extra) chip('',extra);
+}
+function preview(){
+  var r = parseSpec($('sIn').value.trim(), st.p, st.lang.al);
+  if(r.ok && st.lang.m(r.v) && r.v.length>=st.p){
+    drawCells($('c2'),r.v,null); drawLegend($('l2'),null,r.v,'|s| = '+r.v.length); $('b2').hidden=false;
+  }
+}
+function commit(){
+  var spec=$('sIn').value.trim(), r=parseSpec(spec,st.p,st.lang.al);
+  $('sErr').hidden=true;
+  function fail(m){ $('sErr').textContent=m; $('sErr').hidden=false; }
+  if(!r.ok) return fail(r.e);
+  var s=r.v;
+  if(!st.lang.m(s)) return fail('That string is not in A, so the lemma says nothing about it. With p = '+st.p+' you wrote “'+(s||'ε')+'”.');
+  if(s.length<st.p) return fail('The lemma only constrains strings of length at least p. |s| = '+s.length+' but p = '+st.p+'.');
+  st.spec=spec; st.s=s;
+  drawCells($('c2'),s,null); drawLegend($('l2'),null,s,'|s| = '+s.length+' ≥ p = '+st.p);
+  $('b2').hidden=false; phase(3);
+  $('resX').textContent='s is legal. Now see whether the adversary can cut it safely.';
+}
+function doCut(){
+  var best = chooseCut(st.lang, st.s, st.p);
+  if(!best){ return; }
+  st.cut = best.cut;
+  drawCells($('c3'),st.s,st.cut); drawLegend($('l3'),st.cut,st.s); $('b3').hidden=false;
+  phase(4);
+  $('resX').textContent = best.n===0
+    ? 'The adversary found a cut it believes survives every pump. Try to prove it wrong.'
+    : 'The cut is on the table. Choose an i that throws the string out of A.';
+}
+var SUP={0:'⁰',1:'¹',2:'²',3:'³',4:'⁴',5:'⁵',6:'⁶',7:'⁷',8:'⁸',9:'⁹'};
+function sup(n){ return String(n).split('').map(function(d){return SUP[d];}).join(''); }
+function doPump(){
+  var w = st.mode==='rl' ? rlPump(st.s,st.cut,st.i) : cfPump(st.s,st.cut,st.i);
+  drawCells($('c4'),st.s,st.cut,st.i);
+  $('bl4').textContent = st.mode==='rl' ? ('xy'+sup(st.i)+'z') : ('uv'+sup(st.i)+'xy'+sup(st.i)+'z');
+  var inA = st.lang.m(w);
+  drawLegend($('l4'),null,w,'length '+w.length+' · '+(inA?'∈ A':'∉ A'));
+  $('b4').hidden=false;
+  if(!inA){
+    $('res').className='verdict ok'; $('resT').textContent='You win the round.';
+    $('resX').innerHTML='The pumped string is not in A, so this division fails. Because the adversary '
+      + 'was already playing its best cut, <em>no</em> division of this s survives — which is the '
+      + 'contradiction the proof needs.';
+    writeProof(w); $('proofBox').hidden=false;
+  } else {
+    $('res').className='verdict bad'; $('resT').textContent='Still inside A.';
+    $('resX').innerHTML='Nothing is broken yet. Try another i — or, if every i keeps you inside A, ask '
+      + 'whether this s was the wrong choice, or whether A is well-behaved after all.';
+    $('proofBox').hidden=true;
+  }
+  $('again').hidden=false;
+}
+function writeProof(w){
+  var L=st.lang, cls = st.mode==='rl' ? 'regular' : 'context-free';
+  var split = st.mode==='rl'
+    ? 's = xyz with |y| > 0, |xy| ≤ p, and xyⁱz ∈ A for every i ≥ 0'
+    : 's = uvxyz with |vy| > 0, |vxy| ≤ p, and uvⁱxyⁱz ∈ A for every i ≥ 0';
+  var pumped = st.mode==='rl' ? ('xy'+sup(st.i)+'z') : ('uv'+sup(st.i)+'xy'+sup(st.i)+'z');
+  $('proofBody').innerHTML =
+    'Suppose, for contradiction, that A is ' + cls + '. Let <span class="m">p</span> be the pumping '
+    + 'length given by the pumping lemma, and take <span class="m">s = ' + st.spec + '</span>. Then '
+    + '<span class="m">s ∈ A</span> and <span class="m">|s| ≥ p</span>, so the lemma gives a division '
+    + '<span class="m">' + split + '</span>. '
+    + (L.key ? L.key + ' ' : '')
+    + 'Taking <span class="m">i = ' + st.i + '</span> gives <span class="m">' + pumped + ' = '
+    + (w || 'ε') + '</span>, which is not in A — contradicting the lemma. Hence A is not ' + cls + '. ∎'
+    + '<br><span class="m" style="color:var(--ink-3);font-size:.85em">(This round ran with p = ' + st.p + '.)</span>';
+}
+function setMode(m){
+  st.mode = m;
+  $('mRL').classList.toggle('on', m==='rl'); $('mCF').classList.toggle('on', m==='cf');
+  $('q1').textContent='∃p';
+  $('q3').textContent = m==='rl' ? '∃xyz' : '∃uvxyz';
+  $('bl3').textContent = m==='rl' ? 's = x y z' : 's = u v x y z';
+  $('p3').innerHTML = m==='rl'
+    ? 'The adversary cuts <code>s = xyz</code> with <code>|y| &gt; 0</code> and <code>|xy| ≤ p</code>. '
+      + 'It plays its <b>best</b> cut: if any division survives pumping, it will find that one.'
+    : 'The adversary cuts <code>s = uvxyz</code> with <code>|vy| &gt; 0</code> and <code>|vxy| ≤ p</code>. '
+      + 'Only <b>v</b> and <b>y</b> get repeated, and they must sit inside one window of width p.';
+  $('p4').innerHTML = m==='rl'
+    ? 'Pick any <code>i ≥ 0</code>. You win if <code>xyⁱz ∉ A</code>. (<code>i = 1</code> gives back s, so it never helps.)'
+    : 'Pick any <code>i ≥ 0</code>. You win if <code>uvⁱxyⁱz ∉ A</code>. Both v and y repeat i times, together.';
+  st.lang = LANGS[m][0];
+  langButtons(); rollP(); reset(false);
+}
+document.addEventListener('DOMContentLoaded', function(){
+  $('mRL').addEventListener('click', function(){ setMode('rl'); });
+  $('mCF').addEventListener('click', function(){ setMode('cf'); });
+  $('reveal').addEventListener('click', function(){
+    st.rev=!st.rev; $('verdictLine').hidden=!st.rev;
+    this.textContent = st.rev ? 'hide the answer' : 'reveal the answer';
+    if(st.rev){ $('verdictLine').innerHTML='<b style="color:'+(st.lang.good?'var(--bad)':'var(--accent)')+'">'
+      + (st.lang.good ? (st.mode==='rl'?'Regular.':'Context-free.') : (st.mode==='rl'?'Not regular.':'Not context-free.'))
+      + '</b> ' + st.lang.why; }
+  });
+  $('reroll').addEventListener('click', function(){ rollP(); reset(true); });
+  $('commit').addEventListener('click', commit);
+  $('sIn').addEventListener('keydown', function(e){ if(e.key==='Enter' && st.phase===2) commit(); });
+  $('cut').addEventListener('click', doCut);
+  $('pump').addEventListener('click', doPump);
+  $('again').addEventListener('click', function(){ reset(true); });
+  $('iUp').addEventListener('click', function(){ st.i=Math.min(IMAX,st.i+1); $('iv').textContent=st.i; });
+  $('iDown').addEventListener('click', function(){ st.i=Math.max(0,st.i-1); $('iv').textContent=st.i; });
+  setMode('rl');
+});
+</script>
+</body></html>

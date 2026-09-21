@@ -1,0 +1,266 @@
+<!--TITLE: NFA builder-->
+<!--DESC: Build a nondeterministic automaton with epsilon moves, watch the set of active states, and run the subset construction one row at a time.-->
+<!--NEEDS: graph,fa-->
+<div class="wrap">
+  <p class="eyebrow">Week 02 · Sipser 1.2 · Part I</p>
+  <h1>Nondeterminism, and what it costs</h1>
+  <p class="lede">Exactly two things changed from the DFA: an <span class="m">=</span> became an
+  <span class="m">∈</span>, and the input may be padded with ε. Everything below follows from those
+  two — including the fact that determinising can cost you an exponential number of states.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd">
+          <h4>State diagram</h4>
+          <div class="modebar">
+            <button class="btn sm on" data-mode="move">move</button>
+            <button class="btn sm" data-mode="add">+ state</button>
+            <button class="btn sm" data-mode="link">+ arrow</button>
+            <button class="btn sm" data-mode="accept">accept</button>
+            <button class="btn sm" data-mode="start">start</button>
+            <button class="btn sm" data-mode="erase">delete</button>
+            <button class="btn sm" id="tidy">tidy</button>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas class="mach" id="cv"></canvas></div>
+        <div class="legend">Every state the machine could currently be in is highlighted at once.
+          Write <code>eps</code> on an arrow for an ε-move.</div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Run one string — watch the set</h4>
+          <div class="row">
+            <button class="btn sm" id="bReset">⏮ reset</button>
+            <button class="btn sm" id="bStep">step ▶</button>
+            <button class="btn sm pri" id="bRun">run to end</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <div class="row" style="margin-bottom:10px">
+            <input type="text" id="inp" value="0110" spellcheck="false" aria-label="Input string" style="flex:1 1 180px">
+          </div>
+          <div class="cells" id="tape"></div>
+          <div class="tblwrap" style="margin-top:12px"><table class="t" id="trace"></table></div>
+          <div class="verdict idle" id="verdict" style="margin-top:11px">Step through and watch the
+            active set branch and merge.</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Subset construction — Theorem 1.39</h4>
+          <div class="row">
+            <button class="btn sm" id="bOne">reveal one row</button>
+            <button class="btn sm pri" id="bAll">do it all</button>
+            <button class="btn sm" id="bSubReset">clear</button>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <p class="hint" style="margin-top:0">The first row is <span class="m">q₀′ = E({q₀})</span> —
+            the ε-closure, not just the start state. That off-by-one-row is the single commonest
+            mistake in this construction.</p>
+          <div class="tblwrap"><table class="t" id="subtab"></table></div>
+          <div id="subOut" hidden style="margin-top:12px">
+            <label class="fld">the equivalent DFA, as a spec</label>
+            <textarea id="dfaSpec" rows="7" readonly spellcheck="false"></textarea>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm pri" id="bSend">open it in the DFA builder →</button>
+              <span class="chip" id="blowup"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>Formal description</h4>
+          <select id="ex" style="width:auto;max-width:165px">
+            <option value="">examples…</option>
+            <option value="third">3rd symbol from the end is 1</option>
+            <option value="dna">contains atg or gat</option>
+            <option value="s141">Sipser example 1.41</option>
+            <option value="union">(ab)* ∪ a*</option>
+            <option value="blow">the 2ⁿ blow-up</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="spec" rows="12" spellcheck="false" aria-label="Machine specification"></textarea>
+          <p class="hint">Same syntax as the DFA page, plus <code>eps</code> for an ε-move:
+            <code>q1 eps -&gt; q2</code>.</p>
+          <p class="err" id="err" hidden></p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Machine at a glance</h4></div>
+        <div class="panel-bd" id="health"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Careful</h4></div>
+        <div class="panel-bd" style="font-size:13.5px;color:var(--ink-2)">
+          <p style="margin-top:0"><b>You cannot complement an NFA by flipping its accept states.</b>
+          One string can have an accepting <em>and</em> a rejecting computation at the same time. Try it:
+          load an example, flip the accept set, and watch a string stay accepted. Determinise first.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>Why the blow-up is real</summary>
+    <div class="in">
+      <p>Load <b>the 2ⁿ blow-up</b> example — an NFA for "the 4th symbol from the right is 1" with five
+      states — and determinise it. You will get 16 states, and no smaller DFA exists: the
+      <span class="m">2⁴</span> strings of length 4 must all lead to different states, because for any
+      two of them there is a suffix that one accepts and the other does not. That argument is the
+      content of Sipser Problem 1.65, and it is the reason nondeterminism is worth having even though
+      it adds no power.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EXAMPLES = {
+ third:"# the third symbol from the right end is 1\n# the nondeterminism guesses WHICH symbol that is\nstart: s\naccept: t3\ns 0,1 -> s\ns 1 -> t1\nt1 0,1 -> t2\nt2 0,1 -> t3",
+ dna:"# midterm P2(b): contains atg or gat\n# two chains sharing one start state and one accepting sink\nstart: s\naccept: f\ns a,c,g,t -> s\ns a -> x1\nx1 t -> x2\nx2 g -> f\ns g -> y1\ny1 a -> y2\ny2 t -> f\nf a,c,g,t -> f",
+ s141:"# Sipser, Example 1.41\nstart: 1\naccept: 1\n1 b -> 2\n1 eps -> 3\n2 a -> 2\n2 a -> 3\n2 b -> 3\n3 a -> 1",
+ union:"# (ab)* union a*\nstart: s\naccept: p0 q0\ns eps -> p0\ns eps -> q0\np0 a -> p1\np1 b -> p0\nq0 a -> q0",
+ blow:"# the 4th symbol from the right is 1 -- five states\n# determinise this and you get exactly 16\nstart: s\naccept: t4\ns 0,1 -> s\ns 1 -> t1\nt1 0,1 -> t2\nt2 0,1 -> t3\nt3 0,1 -> t4"
+};
+
+var fa = null, mach = null, run = null, sub = null, subShown = 0;
+
+function refresh(keepRun){
+  fa = parseFA($('spec').value);
+  $('err').hidden = !fa.errors.length;
+  $('err').textContent = fa.errors.join('  ');
+  mach.setModel(faToModel(fa));
+  glance(); subReset();
+  if(!keepRun) resetRun();
+}
+function glance(){
+  var h = $('health'); h.textContent = '';
+  if(!fa.states.length){ h.appendChild(el('p','hint','Nothing yet.')); return; }
+  var r = el('div','row');
+  r.appendChild(el('span','chip', fa.states.length + ' states'));
+  r.appendChild(el('span','chip', 'Σ = {' + fa.alphabet.join(', ') + '}'));
+  r.appendChild(el('span','chip ac', Object.keys(fa.accepts).length + ' accepting'));
+  r.appendChild(el('span','chip ' + (fa.hasEps ? 'lv' : ''), fa.hasEps ? 'has ε-moves' : 'no ε-moves'));
+  h.appendChild(r);
+  var det = faCheckDFA(fa).length === 0;
+  var v = el('div','verdict ' + (det ? 'ok' : 'idle')); v.style.marginTop='10px';
+  v.innerHTML = det ? 'This one happens to be deterministic too — every DFA is an NFA.'
+                    : 'Genuinely nondeterministic: at least one state has a missing or a branching move.';
+  h.appendChild(v);
+  var e0 = fa.start===null ? [] : epsClosure(fa,[fa.start]);
+  var p = el('p','hint'); p.style.marginTop='9px';
+  p.innerHTML = 'E({' + (fa.start||'—') + '}) = <b class="m">{' + e0.join(', ') + '}</b>';
+  h.appendChild(p);
+}
+function resetRun(){
+  var w = $('inp').value.replace(/\s+/g,'');
+  run = { w:w, i:0, cur: fa.start===null?[]:epsClosure(fa,[fa.start]), hist:[] };
+  run.hist.push({ read:'—', set: run.cur.slice() });
+  paint();
+}
+function stepRun(){
+  if(!run || run.i >= run.w.length) return;
+  var sym = run.w[run.i];
+  run.cur = faStep(fa, run.cur, sym); run.i++;
+  run.hist.push({ read: sym, set: run.cur.slice() });
+  paint();
+}
+function paint(){
+  if(!run) return;
+  setCells($('tape'), run.w, { now: run.i < run.w.length ? run.i : -1, done: run.i });
+  mach.setActive(run.cur);
+  var t = $('trace'); t.textContent='';
+  var hd = t.insertRow(); ['after reading','active set','size','accepting?'].forEach(function(x){
+    var th=document.createElement('th'); th.textContent=x; hd.appendChild(th); });
+  run.hist.forEach(function(h,idx){
+    var tr = t.insertRow(); if(idx===run.hist.length-1) tr.className='hl';
+    tr.insertCell().textContent = idx===0 ? 'nothing yet' : run.w.slice(0,idx);
+    tr.insertCell().textContent = h.set.length ? '{'+h.set.join(', ')+'}' : '∅';
+    tr.insertCell().textContent = h.set.length;
+    var c = tr.insertCell(); var ok = faAcceptsSet(fa,h.set);
+    c.textContent = ok ? 'yes' : 'no'; if(ok) c.className='acc';
+  });
+  var v = $('verdict'), done = run.i >= run.w.length;
+  var bad = run.w.split('').some(function(c){ return fa.alphabet.indexOf(c)<0; });
+  if(bad){ v.className='verdict bad'; v.innerHTML='That string uses a symbol outside Σ.'; return; }
+  if(!done){ v.className='verdict idle';
+    v.innerHTML='Read ' + run.i + ' of ' + run.w.length + '. Next symbol: <b>'+run.w[run.i]+'</b>.'; return; }
+  var ok = faAcceptsSet(fa, run.cur);
+  v.className='verdict ' + (ok?'ok':'bad');
+  v.innerHTML = ok ? '<b>Accepted.</b> At least one computation branch ended in an accepting state.'
+                   : '<b>Rejected.</b> No branch survived into an accepting state.';
+}
+function subReset(){
+  sub = fa.states.length && fa.start!==null ? subsetConstruct(fa) : null;
+  subShown = 0; $('subOut').hidden = true; drawSub();
+}
+function drawSub(){
+  var t = $('subtab'); t.textContent='';
+  if(!sub){ return; }
+  var hd = t.insertRow();
+  ['subset R'].concat(sub.alphabet.map(function(a){ return 'δ′(R, '+a+')'; })).concat(['accepting?'])
+    .forEach(function(x){ var th=document.createElement('th'); th.textContent=x; hd.appendChild(th); });
+  for(var i=0;i<subShown;i++){
+    var r = sub.rows[i], tr = t.insertRow();
+    if(i===subShown-1) tr.className='hl';
+    var c0 = tr.insertCell(); c0.textContent = r.name + (i===0 ? '   (start)' : '');
+    sub.alphabet.forEach(function(a){ tr.insertCell().textContent = r.to[a]; });
+    var ca = tr.insertCell(); ca.textContent = r.accept?'yes':'no'; if(r.accept) ca.className='acc';
+  }
+  if(subShown >= sub.rows.length && sub.rows.length){
+    $('subOut').hidden = false;
+    $('dfaSpec').value = sub.spec;
+    $('blowup').textContent = fa.states.length + ' NFA states → ' + sub.rows.length +
+      ' reachable subsets  (2^' + fa.states.length + ' = ' + Math.pow(2,fa.states.length) + ' possible)';
+  }
+}
+document.addEventListener('DOMContentLoaded', function(){
+  mach = new Machine($('cv'), {
+    onAdd: function(x,y){
+      var n = nextStateName(fa,'q');
+      $('spec').value = specSetDirective($('spec').value,'states',
+        specGetDirective($('spec').value,'states').concat([n]));
+      refresh(true); var s = mach.byId(n); if(s){ s.x=x; s.y=y; mach.draw(); }
+    },
+    onLink: function(a,b){
+      var sym = prompt('Symbol(s) on '+a+' → '+b+'\n(comma-separated; "eps" for an ε-move)', 'eps');
+      if(sym===null || !sym.trim()) return;
+      $('spec').value = specAddLine($('spec').value, a+' '+sym.trim().replace(/\s+/g,'')+' -> '+b);
+      refresh(true);
+    },
+    onAccept:function(id){ $('spec').value = specToggleAccept($('spec').value,id); refresh(true); },
+    onStart: function(id){ $('spec').value = specSetDirective($('spec').value,'start',[id]); refresh(true); },
+    onErase: function(id){ $('spec').value = specRemoveState($('spec').value,id); refresh(false); }
+  });
+  document.querySelectorAll('[data-mode]').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('[data-mode]').forEach(function(o){o.classList.remove('on');});
+      b.classList.add('on'); mach.mode=b.dataset.mode; mach.linkFrom=null; mach.draw();
+    });
+  });
+  $('tidy').addEventListener('click', function(){ mach.arrange(); });
+  $('spec').addEventListener('input', function(){ refresh(false); });
+  $('inp').addEventListener('input', resetRun);
+  $('bReset').addEventListener('click', resetRun);
+  $('bStep').addEventListener('click', stepRun);
+  $('bRun').addEventListener('click', function(){ while(run && run.i<run.w.length) stepRun(); });
+  $('bOne').addEventListener('click', function(){ if(sub && subShown<sub.rows.length){ subShown++; drawSub(); } });
+  $('bAll').addEventListener('click', function(){ if(sub){ subShown=sub.rows.length; drawSub(); } });
+  $('bSubReset').addEventListener('click', subReset);
+  $('bSend').addEventListener('click', function(){
+    try{ localStorage.setItem('cse435-handoff', $('dfaSpec').value); }catch(e){}
+    location.href = 'dfa.html#handoff';
+  });
+  $('ex').addEventListener('change', function(){
+    if(!this.value) return; $('spec').value = EXAMPLES[this.value];
+    refresh(false); mach.arrange(); this.value='';
+  });
+  $('spec').value = EXAMPLES.third;
+  refresh(false); mach.arrange();
+});
+</script>

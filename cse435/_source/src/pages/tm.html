@@ -1,0 +1,216 @@
+<!--TITLE: Turing machine lab-->
+<!--DESC: Build a Turing machine, watch the tape and head move one configuration at a time, and meet a machine that never halts.-->
+<!--NEEDS: tm-->
+<style>
+.tapewrap{overflow-x:auto;padding:4px 0}
+.tape{display:flex;gap:2px;min-width:max-content}
+.tcell{font-family:var(--mono);font-size:15px;font-weight:600;width:28px;height:34px;display:flex;
+  align-items:center;justify-content:center;border:1px solid var(--rule);background:var(--surface);color:var(--ink-2)}
+.tcell.head{background:var(--live-soft);color:var(--live);border-color:var(--live);border-width:2px}
+.tidx{font-family:var(--mono);font-size:9px;color:var(--ink-3);text-align:center;width:28px}
+</style>
+<div class="wrap">
+  <p class="eyebrow">Week 07 · Sipser 3.1 · Part III</p>
+  <h1>Configurations, one after another</h1>
+  <p class="lede">The tape is unbounded, the head moves one cell at a time, and a computation is just
+  a sequence of snapshots. Nothing here is clever — which is the point. This is the machine that
+  defines what "algorithm" means, and the last one below never stops.</p>
+
+  <div class="lab">
+    <div>
+      <div class="panel">
+        <div class="panel-hd"><h4>Tape</h4>
+          <div class="row">
+            <button class="btn sm" id="bReset">⏮ reset</button>
+            <button class="btn sm" id="bStep">step ▶</button>
+            <button class="btn sm pri" id="bGo">run</button>
+            <button class="btn sm" id="bStop" disabled>stop</button>
+            <select id="speed" style="width:auto"><option value="200">slow</option>
+              <option value="60" selected>medium</option><option value="8">fast</option>
+              <option value="0">instant</option></select>
+          </div>
+        </div>
+        <div class="panel-bd">
+          <div class="row" style="margin-bottom:12px">
+            <label class="fld" style="margin:0">input</label>
+            <input type="text" id="inp" value="0011" spellcheck="false" aria-label="Input" style="flex:1 1 150px">
+            <span class="chip lv" id="stChip">—</span>
+            <span class="chip" id="stepChip">0 steps</span>
+          </div>
+          <div class="tapewrap"><div class="tape" id="tape"></div></div>
+          <div class="tapewrap"><div class="tape" id="tidx"></div></div>
+          <div class="verdict idle" id="verdict" style="margin-top:12px">Press step, or run.</div>
+          <div class="m hint" id="ruleUsed" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <div class="panel-hd"><h4>Decide a batch</h4>
+          <button class="btn sm" id="bBatch">run all</button></div>
+        <div class="panel-bd">
+          <textarea id="batch" rows="3" spellcheck="false" aria-label="Inputs to test"
+            placeholder="one input per line"></textarea>
+          <div class="row" id="batchOut" style="margin-top:10px;gap:5px"></div>
+          <p class="hint">Each run is capped at 20 000 steps. A machine that hits the cap is reported
+            as <b>still running</b> — not as a rejection. Telling those two apart in general is
+            precisely the problem that Chapter 4 proves unsolvable.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <div class="panel-hd"><h4>The machine</h4>
+          <select id="ex" style="width:auto;max-width:155px">
+            <option value="">examples…</option>
+            <option value="anbn">decides 0ⁿ1ⁿ</option>
+            <option value="pow2">decides 0^(2ⁿ)</option>
+            <option value="pal">decides palindromes</option>
+            <option value="inc">binary increment</option>
+            <option value="bb3">3-state busy beaver</option>
+            <option value="loop">never halts</option>
+          </select>
+        </div>
+        <div class="panel-bd">
+          <textarea id="spec" rows="14" spellcheck="false" aria-label="Machine specification"></textarea>
+          <p class="hint">One transition per line: <code>q0, 0 -&gt; q1, x, R</code> means
+            <em>in q0 reading 0, write x, move right, go to q1</em>. Directives:
+            <code>start:</code>, <code>accept:</code>, <code>reject:</code>, <code>blank:</code>.</p>
+          <p class="err" id="err" hidden></p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-hd"><h4>At a glance</h4></div>
+        <div class="panel-bd" id="glance"></div>
+      </div>
+    </div>
+  </div>
+
+  <details class="more">
+    <summary>Three things worth doing on this page</summary>
+    <div class="in">
+      <p><b>Watch 0^(2ⁿ) decide 00000000.</b> It crosses off every other 0 and sweeps back, again and
+      again. Nothing about the machine knows what a power of two is; the halving falls out of the
+      sweeps. That is what a "high-level description" in Sipser is compressing.</p>
+      <p><b>Run the busy beaver on empty input.</b> Three states, two symbols, no input at all — and
+      it still runs for a while before halting. Now imagine deciding, for an arbitrary such machine,
+      whether it ever will.</p>
+      <p><b>Run "never halts" and press stop.</b> You knew to stop because you read the machine. The
+      undecidability of <span class="m">A<sub>TM</sub></span> says no program can do that reading for
+      every machine and every input — and the proof is four lines of diagonalisation in week 9.</p>
+    </div>
+  </details>
+</div>
+
+<script>
+var EX = {
+ anbn:"# decides { 0^n 1^n | n >= 0 }\n# cross a 0 as x, find a 1 and cross it as y, come back, repeat\nstart: s0\naccept: qacc\nreject: qrej\nblank: _\ns0, 0 -> s1, x, R\ns0, y -> s3, y, R\ns0, _ -> qacc, _, R\ns0, 1 -> qrej, 1, R\ns1, 0 -> s1, 0, R\ns1, y -> s1, y, R\ns1, 1 -> s2, y, L\ns1, _ -> qrej, _, R\ns2, 0 -> s2, 0, L\ns2, y -> s2, y, L\ns2, x -> s0, x, R\ns3, y -> s3, y, R\ns3, _ -> qacc, _, R\ns3, 0 -> qrej, 0, R\ns3, 1 -> qrej, 1, R",
+ pow2:"# decides { 0^(2^n) } -- Sipser Example 3.7\n# each sweep crosses off every other 0; accept when exactly one is left\nstart: s0\naccept: qacc\nreject: qrej\nblank: _\ns0, 0 -> s1, x, R\ns0, x -> s0, x, R\ns0, _ -> qrej, _, R\ns1, 0 -> s2, 0, R\ns1, x -> s1, x, R\ns1, _ -> qacc, _, R\ns2, 0 -> s3, x, R\ns2, x -> s2, x, R\ns2, _ -> rew, _, L\ns3, 0 -> s4, 0, R\ns3, x -> s3, x, R\ns3, _ -> qrej, _, R\ns4, 0 -> s3, x, R\ns4, x -> s4, x, R\ns4, _ -> rew, _, L\nrew, 0 -> rew, 0, L\nrew, x -> rew, x, L\nrew, _ -> s0, _, R",
+ pal:"# decides the palindromes over {0,1}\n# erase the first symbol, walk to the end, check it matches, walk back\nstart: q0\naccept: qacc\nreject: qrej\nblank: _\nq0, 0 -> L0, _, R\nq0, 1 -> L1, _, R\nq0, _ -> qacc, _, R\nL0, 0 -> L0, 0, R\nL0, 1 -> L0, 1, R\nL0, _ -> R0, _, L\nL1, 0 -> L1, 0, R\nL1, 1 -> L1, 1, R\nL1, _ -> R1, _, L\nR0, 0 -> bk, _, L\nR0, 1 -> qrej, 1, R\nR0, _ -> qacc, _, R\nR1, 1 -> bk, _, L\nR1, 0 -> qrej, 0, R\nR1, _ -> qacc, _, R\nbk, 0 -> bk, 0, L\nbk, 1 -> bk, 1, L\nbk, _ -> q0, _, R",
+ inc:"# adds 1 to a binary number\nstart: q0\naccept: qacc\nblank: _\nq0, 0 -> q0, 0, R\nq0, 1 -> q0, 1, R\nq0, _ -> q1, _, L\nq1, 1 -> q1, 0, L\nq1, 0 -> qacc, 1, R\nq1, _ -> qacc, 1, R",
+ bb3:"# the 3-state busy beaver. Run it on the EMPTY input.\n# blank is 0 here, so the tape starts as all zeros\nstart: A\naccept: H\nblank: 0\nA, 0 -> B, 1, R\nA, 1 -> H, 1, R\nB, 0 -> C, 0, R\nB, 1 -> B, 1, R\nC, 0 -> C, 1, L\nC, 1 -> A, 1, L",
+ loop:"# this one never stops. Press run, then stop.\nstart: q0\naccept: qacc\nblank: _\nq0, _ -> q0, _, R\nq0, 0 -> q0, 0, R\nq0, 1 -> q0, 1, R"
+};
+var M=null, C=null, timer=null;
+
+function refresh(){
+  M = parseTM($('spec').value);
+  $('err').hidden = !M.errors.length;
+  $('err').textContent = M.errors.join('  ');
+  glance(); reset();
+}
+function glance(){
+  var h=$('glance'); h.textContent='';
+  if(!M.states.length) return;
+  var r=el('div','row');
+  r.appendChild(el('span','chip', M.states.length+' states'));
+  r.appendChild(el('span','chip','Γ = {'+M.gamma.join(', ')+'}'));
+  r.appendChild(el('span','chip','blank = '+M.blank));
+  r.appendChild(el('span','chip ac','accept: '+(M.acc||'—')));
+  r.appendChild(el('span','chip bd','reject: '+(M.rej||'—')));
+  h.appendChild(r);
+  var missing = 0;
+  M.states.forEach(function(s){
+    if(s===M.acc||s===M.rej) return;
+    M.gamma.forEach(function(g){ if(!M.rules[s+'\u0001'+g]) missing++; });
+  });
+  var p=el('p','hint'); p.style.marginTop='9px';
+  p.innerHTML = missing
+    ? missing + ' state/symbol pair' + (missing>1?'s have':' has') + ' no transition. Those halt and reject here — Sipser would send them to q<sub>reject</sub> explicitly.'
+    : 'δ is defined everywhere it needs to be.';
+  h.appendChild(p);
+}
+function reset(){
+  stop();
+  C = tmInit(M, $('inp').value.replace(/\s+/g,''));
+  paint();
+}
+function paint(){
+  var cells = tmTapeString(M, C, 7);
+  var t=$('tape'), ix=$('tidx'); t.textContent=''; ix.textContent='';
+  cells.forEach(function(c){
+    var d=el('div','tcell'+(c.i===C.head?' head':''), c.s); t.appendChild(d);
+    var n=el('div','tidx', c.i===C.head ? '▲' : (c.i%5===0 ? String(c.i) : '')); ix.appendChild(n);
+  });
+  $('stChip').textContent = C.st;
+  $('stepChip').textContent = C.steps + ' step' + (C.steps===1?'':'s');
+  $('ruleUsed').textContent = C.lastRule
+    ? 'last rule: line ' + C.lastRule.line + '  →  write ' + C.lastRule.write + ', move ' + C.lastRule.mv + ', go to ' + C.lastRule.to
+    : '';
+  var v=$('verdict');
+  if(!C.halted){ v.className='verdict idle';
+    v.innerHTML='Running. Reading <b>'+tmRead(M,C)+'</b> in state <b>'+C.st+'</b>.'; return; }
+  if(C.verdict==='accept'){ v.className='verdict ok'; v.innerHTML='<b>Accepted</b> after '+C.steps+' steps.'; }
+  else if(C.verdict==='reject'){ v.className='verdict bad'; v.innerHTML='<b>Rejected</b> after '+C.steps+' steps.'; }
+  else { v.className='verdict bad';
+    v.innerHTML='<b>Stuck.</b> δ('+C.st+', '+tmRead(M,C)+') is undefined, so the machine halts and rejects.'; }
+}
+function step(){ if(C && !C.halted){ tmStep(M,C); paint(); } }
+function go(){
+  stop();
+  var sp = parseInt($('speed').value,10);
+  $('bStop').disabled=false; $('bGo').disabled=true;
+  if(sp===0){
+    var n=0; while(C && !C.halted && n<20000){ tmStep(M,C); n++; }
+    paint(); stop();
+    if(C && !C.halted){ $('verdict').className='verdict bad';
+      $('verdict').innerHTML='<b>Still running</b> after 20 000 steps. It may halt later, or never.'; }
+    return;
+  }
+  timer = setInterval(function(){
+    if(!C || C.halted || C.steps>200000){ stop(); paint(); return; }
+    tmStep(M,C); paint();
+  }, sp);
+}
+function stop(){ if(timer){ clearInterval(timer); timer=null; }
+  $('bStop').disabled=true; $('bGo').disabled=false; }
+function batch(){
+  var host=$('batchOut'); host.textContent='';
+  $('batch').value.split('\n').forEach(function(l){
+    var w=l.replace(/\s+/g,'');
+    var c = tmRun(M, w, 20000);
+    var tag = c.halted ? (c.verdict==='accept' ? ' ✓' : ' ✗') : ' … still running';
+    var cls = c.halted ? (c.verdict==='accept' ? 'ac' : 'bd') : 'lv';
+    host.appendChild(el('span','chip '+cls, (w===''?'ε':w)+tag+'  ['+c.steps+']'));
+  });
+}
+document.addEventListener('DOMContentLoaded', function(){
+  $('spec').addEventListener('input', refresh);
+  $('inp').addEventListener('input', reset);
+  $('bReset').addEventListener('click', reset);
+  $('bStep').addEventListener('click', step);
+  $('bGo').addEventListener('click', go);
+  $('bStop').addEventListener('click', stop);
+  $('bBatch').addEventListener('click', batch);
+  $('ex').addEventListener('change', function(){
+    if(!this.value) return; var k=this.value; $('spec').value=EX[k]; this.value='';
+    $('inp').value = { anbn:'0011', pow2:'00000000', pal:'0110', inc:'1011', bb3:'', loop:'' }[k];
+    $('batch').value = { anbn:'01\n0011\n001\n10\n000111', pow2:'0\n00\n000\n0000\n00000\n00000000',
+      pal:'0110\n011\n1001\n10', inc:'1011\n111\n0', bb3:'', loop:'\n0' }[k] || '';
+    refresh();
+  });
+  $('spec').value = EX.anbn;
+  $('batch').value = '01\n0011\n001\n10\n000111';
+  refresh();
+});
+</script>
